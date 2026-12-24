@@ -1,0 +1,167 @@
+# Source packages here are named logs, mods, launch and bin.
+# Anchor runtime folders with a leading slash so source is never ignored.
+
+# --- Secrets and local settings ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa*
+id_ed25519*
+secrets/
+/DOCS/private/
+/dev.yaml
+/catopanel.yaml
+*.local.yaml
+*.local.yml
+*.local.json
+
+# --- Gradle, Kotlin, JVM ---
+.gradle/
+.kotlin/
+build/
+out/
+*.class
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+*.war
+*.hprof
+hs_err_pid*.log
+replay_pid*.log
+local.properties
+
+# --- Node, Vite, frontend ---
+node_modules/
+dist/
+.vite/
+.npm/
+.eslintcache
+.stylelintcache
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# --- Test output ---
+coverage/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+playwright/.auth/
+*.lcov
+
+# --- Databases ---
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.dump
+
+# --- Local panel runtime data ---
+/data/
+/run/
+/logs/
+/servers/
+/uploads/
+/quarantine/
+/staging/
+/backups/
+*.log
+*.launch
+*.pid
+
+# --- Valheim, SteamCMD and mods (never redistribute) ---
+steamapps/
+/steamcmd/
+/Steam/
+.DepotDownloader/
+worlds_local/
+valheim_server_Data/
+valheim_server.x86_64
+UnityPlayer.so
+steamclient.so
+*.fwl
+*.fwl2
+*.db2
+*.chunk
+*.chunks
+/BepInEx/
+/doorstop_libs/
+adminlist.txt
+bannedlist.txt
+permittedlist.txt
+
+# --- Packages and archives ---
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.tar.zst
+*.7z
+*.rar
+*.deb
+*.rpm
+
+# --- Python helper scripts ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# --- Editors and AI tools ---
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.example.json
+.fleet/
+.zed/
+*.code-workspace
+*.swp
+*.swo
+*~
+.claude/settings.local.json
+.claude/worktrees/
+CLAUDE.local.md
+
+# --- Operating systems ---
+.DS_Store
+._*
+Thumbs.db
+ehthumbs.db
+[Dd]esktop.ini
+$RECYCLE.BIN/
+.directory
+.Trash-*
+*.Identifier
+
+# --- Temporary files ---
+/tmp/
+/temp/
+*.tmp
+*.temp
+*.bak
+*.orig
+*.rej
+
+# --- Reviewed test fixtures and evidence are committed on purpose ---
+# Mask secrets and player IDs first. No game binaries or real worlds.
+!/contracts/fixtures/**/*.log
+!/contracts/fixtures/**/*.launch
+!/contracts/fixtures/**/*.zip
+!/contracts/fixtures/**/adminlist.txt
+!/contracts/fixtures/**/bannedlist.txt
+!/contracts/fixtures/**/permittedlist.txt
+!/DOCS/evidence/**/*.log

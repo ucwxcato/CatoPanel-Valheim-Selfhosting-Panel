@@ -1,12 +1,12 @@
 # CatoPanel: Development Plan
 
-> **Status:** Planned. No source exists yet; every box below is unticked on purpose.
+> **Status:** Planned. No source exists yet. The `cato-test` environment is installed and checked; every other box is unticked on purpose.
 >
-> **Purpose:** Let an owner and their invited sub-admins run modded or vanilla Valheim dedicated servers on one Linux VPS, without hand-editing launch commands.
+> **Purpose:** Let an owner and their invited sub-admins run modded or vanilla Valheim dedicated servers on one Linux host, without hand-editing launch commands.
 >
 > **Authority:** Canonical plan for the whole product. Focused plans may be added under `DOCS/` and must link back here.
 >
-> **Target:** Ubuntu 24.04+ or Debian 13+, x86_64, systemd 254+. Facts checked 2026-12-24.
+> **Target:** A dedicated Ubuntu 24.04 server; see [section 12](#production-host). Any Ubuntu 24.04+ or Debian 13+ x86_64 host with systemd 254+ should also work. Facts checked 2026-12-24.
 
 **Contents:** [0 Outcome](#0-outcome) · [1 Decisions](#1-locked-decisions) · [2 Goals/non-goals](#2-goals-and-non-goals) · [3 UX](#3-operational-flow-and-ux) · [4 Architecture](#4-architecture-and-ownership) · [5 Launch compiler](#5-settings-and-launch-compiler) · [6 Lifecycle](#6-process-lifecycle) · [7 Files](#7-lists-configs-and-safe-file-access) · [8 Mods](#8-bepinex-and-mods) · [9 Access](#9-users-and-permissions) · [10 Data](#10-data-model) · [11 API](#11-api-and-event-contracts) · [12 Security](#12-security-and-deployment) · [13 Failures](#13-failure-modes) · [14 Milestones](#14-milestones) · [15 Open points](#15-open-points) · [16 Evidence](#16-evidence)
 
@@ -14,7 +14,7 @@
 
 ## 0. Outcome
 
-An owner installs CatoPanel on a VPS, creates a Valheim server through a form, sees the exact command that will run, starts it, and invites a friend who can restart it and manage bans but cannot install mods or see the server password.
+An owner installs CatoPanel on their server, creates a Valheim server through a form, sees the exact command that will run, starts it, and invites a friend who can restart it and manage bans but cannot install mods or see the server password.
 
 ```text
 sign in -> edit settings -> review diff and exact command -> apply -> restart
@@ -45,6 +45,9 @@ Later work must not silently reopen these. "Changed" marks a departure from the 
 | D12 | **No automated backups or restore UI.** Valheim's own `-backups*` flags are ordinary typed settings. | Per brief. The game's flags already exist and cost nothing extra. |
 | D13 | **PufferPanel's console and resource design is the reference**: buffered replay on open, live push, worker parsing, colour support, 5 s stats with live graphs. Reimplemented in Kotlin and React. | Requested by the owner. Its Go and Vue code does not fit D2/D3, and section 6 lists defects we must not inherit. |
 | D14 | **Valheim-inspired "Mead Hall" theme** in warm mocha browns. | Requested by the owner. Tokens are in section 3. |
+| D15 | **CatoPanel runs beside PufferPanel and replaces it only for Valheim.** Migration copies data and never edits PufferPanel's files. | The production host runs other live games and services. |
+| D16 | **Bytecode targets JVM 21.** Build with JDK 25. | The host already has Java 21, used by another service. |
+| D17 | **The panel is public over HTTPS through the existing Caddy. Two-factor login is required for every account.** | Sub-admins will not use Tailscale. A stolen password alone must not lead to code execution through mods. |
 
 ### Version baseline
 
@@ -52,7 +55,7 @@ Latest stable releases on Maven Central, Gradle and npm on 2026-12-24. **Compati
 
 | Component | Pin | Component | Pin |
 |---|---|---|---|
-| JDK toolchain | 25 | Flyway | 13.15.0 |
+| JDK | build 25, target 21 | Flyway | 13.15.0 |
 | Kotlin | 2.5.0 | HikariCP | 7.1.0 |
 | Gradle | 9.9.4 | React | 19.3.1 |
 | Ktor | 3.6.3 (never below 3.6.2) | Vite | 8.4.6 |
@@ -82,15 +85,15 @@ Exposed 1.x lives under `org.jetbrains.exposed.v1.*`. Pre-1.0 examples with `org
 | Not in v1 | Notes |
 |---|---|
 | Scheduled or automated backups, one-click restore | Deferred. The UI warns before world-impacting changes and says that no panel backup exists. |
-| World upload, download or conversion tools | Use SSH/SFTP on the host. |
-| Multiple hosts, remote nodes, containers | Single VPS only. |
+| World upload, download or conversion tools | Use SSH/SFTP on the host. The one-time PufferPanel import in M9 is the exception. |
+| Multiple hosts, remote nodes, containers | Single host only. |
 | Games other than Valheim | No generic template engine. |
 | Windows or macOS hosts, ARM hosts | Development on Windows is supported through a fake supervisor. |
 | Sending console commands | The official guide documents admin commands through the in-game F5 console, not server stdin. |
 | Free-form extra launch arguments | Would bypass the compiler's guarantees. |
 | In-app Thunderstore search | The full Valheim index was 189 MB in our check. v1 installs by package reference or URL. |
 | Distributing mods to players | The panel labels client requirements; it does not sync clients. |
-| Email delivery, SSO, passkeys, TOTP, API keys, SFTP accounts | Invites use copyable one-time links. TOTP is the first post-v1 candidate (section 15). |
+| Email delivery, SSO, passkeys, API keys, SFTP accounts | Invites use copyable one-time links. |
 | Scheduled restarts, Discord notifications, billing, quotas | Later. |
 | Opening firewall ports | The panel shows what must be opened. |
 
@@ -104,7 +107,7 @@ Exposed 1.x lives under `org.jetbrains.exposed.v1.*`. Pre-1.0 examples with `org
 2. **Create a server:** name, world, ports, password, runner. The panel checks port conflicts, creates directories, and runs SteamCMD with live progress.
 3. **Change a setting:** edits save as a draft. *Review* shows a field diff, the exact command and its warnings. *Apply* writes the launch file. A badge stays until the server restarts.
 4. **Add a mod:** paste a Thunderstore reference or upload a zip. The panel shows a plan with dependencies, files, conflicts and client requirement. Confirm to install.
-5. **Invite a sub-admin:** pick a role preset, adjust permissions, copy a one-time link.
+5. **Invite a sub-admin:** pick a role preset, adjust permissions, copy a one-time link. The friend opens it, sets a password and connects an authenticator app.
 
 ### Layout
 
@@ -197,7 +200,7 @@ CatoPanel/
 │   └── .../host/ supervisor/ steamcmd/ fs/ logs/ stats/ thunderstore/
 ├── daemon/                       # Ktor app, auth, routes, services, Exposed, migrations
 │   └── src/main/resources/db/migration/{common,sqlite,postgresql}/
-├── ctl/                          # admin CLI: create-owner, reset-password, doctor
+├── ctl/                          # admin CLI: create-owner, reset-password, reset-2fa, doctor, import-pufferpanel
 ├── frontend/                     # React + TypeScript + Vite
 ├── deploy/
 │   ├── systemd/  polkit/  bin/   # units, rule, cato-launch, cato-steamcmd
@@ -291,12 +294,22 @@ From Iron Gate's guide. Emit lower-case values.
 | | `portals` | `casual hard veryhard` |
 | `-setkey` | | `nobuildcost playerevents passivemobs nomap` |
 
+**Beyond the manual.** The manual shipped with 1.0 lists only the flags above, but the 1.0.32 game code also contains:
+
+| Found in the game code | Plan |
+|---|---|
+| `-resetmodifiers` (logs "Resetting world modifiers") | Test in M0. If it clears saved rules, `Managed` emits it before `-preset`, which makes the result fully predictable |
+| Key names `Fire` and `NoPortals` | Test in M0, then offer them under *Undocumented* |
+| `-simulationdistance` | Not in v1. Performance impact unknown |
+
+`firehazards` is **not** among the key names found, though some servers pass it. It probably has no effect; `Fire` looks like the intended key. The compiler rejects unknown keys with a suggestion, so this mistake becomes visible.
+
 ### Precedence
 
 A preset overwrites earlier modifiers, so order is part of correctness:
 
 ```text
-identity -> network -> save options -> -preset -> -modifier (table order) -> -setkey (table order)
+identity -> network -> save options -> [-resetmodifiers] -> -preset -> -modifier (table order) -> -setkey (table order)
 ```
 
 - An explicit modifier overrides the preset. The UI labels each value **Preset**, **Override** or **Default**.
@@ -329,7 +342,7 @@ Vanilla:
 cwd  /srv/catopanel/servers/<id>/game
 env  LD_LIBRARY_PATH=./linux64
      SteamAppId=892970
-argv ./valheim_server.x86_64 -nographics -batchmode -name "Cato's Hall" -port 2456
+argv ./valheim_server.x86_64 -name "Cato's Hall" -port 2456
      -world Midgard -password ******** -savedir /srv/catopanel/servers/<id>/save
      -public 1 -saveinterval 1800 -backups 4 -backupshort 7200 -backuplong 43200
      -preset hard -modifier raids none -setkey nomap
@@ -347,7 +360,8 @@ env  DOORSTOP_ENABLED=1
 - These names come from the 5.4.2360 pack. Older guides use `DOORSTOP_ENABLE` and `DOORSTOP_INVOKE_DLL_PATH`.
 - On pack install, parse the `export` lines of `start_server_bepinex.sh` as data. If they differ from the known contract, mark the pack **unrecognised** and block the BepInEx runner. Never source or execute the script.
 - `LD_PRELOAD` applies only to the game process, never to the daemon, the launcher shell or SteamCMD.
-- `-nographics -batchmode` must be confirmed against the shipped `start_server.sh` in M0.
+- Do not add `-nographics` or `-batchmode`. Neither the shipped 1.0 `start_server.sh` nor the live server uses them.
+- This environment was seen working in production with pack 5.4.2333 on game version 1.0.32.
 
 ### Launch file
 
@@ -409,7 +423,7 @@ NOT_INSTALLED -> INSTALLING -> STOPPED -> STARTING -> RUNNING -> STOPPING -> STO
 | State | Evidence |
 |---|---|
 | `STARTING` | Unit active, readiness line not seen since this start |
-| `RUNNING` | Readiness line seen. The guide quotes `Game server connected`; M0 confirms for 1.0 in both backends |
+| `RUNNING` | Readiness line seen. `Game server connected` was seen on the live 1.0.32 server (Steam backend). M0 confirms crossplay |
 | `RUNNING` + *readiness unknown* | Active for 5 minutes with no readiness line. Never auto-kill for this |
 | `BACKOFF` | `ActiveState=activating`, `SubState=auto-restart` |
 | `CRASHED` | `ActiveState=failed` |
@@ -554,12 +568,13 @@ PufferPanel samples each server every 5 s and draws live CPU and memory graphs o
 |---|---|
 | `Steam_` + 17-digit SteamID64 | Accept |
 | `Xbox_` + digits | Accept |
-| `V_` + digits | Accept. Reported as the platform-neutral format added in 1.0 |
+| `V_` + ID | Accept. Seen in use on a live 1.0 server, so it is the common case |
 | Bare 17-digit number | Offer to convert to `Steam_…`; do not convert silently |
 | Known prefix with wrong case | Error with a suggested fix |
 | Other `Prefix_value` | Warn, allow. PlayStation and Switch formats are unconfirmed |
 | Duplicate | Warn and collapse in the structured editor |
 
+- Lines starting with `//` are comments; the game writes one as a header.
 - Preserve comments, blank lines, unknown lines, order and line endings. A one-row edit must be a one-line diff.
 - **Permitted list guard:** adding the first entry locks out everyone else. Require a confirmation that says so.
 - Warn when the same ID is both admin and banned.
@@ -727,7 +742,7 @@ Reviewed at commit `4973934` (2026-12-17), files `scopes/scopes.go`, `models/per
 7. Applying a draft re-checks the *applier's* rights. The review shows who edited the draft.
 8. Anyone with `server.mods.manage` can run code as `valheim`, and so can probably read that server's password. The grant screen says this.
 
-**Invites:** 256-bit random token, stored hashed, valid for 72 hours, single use, revocable. The link carries the token in the URL fragment so it stays out of proxy logs. On acceptance, re-check that the inviter still holds every offered scope. An existing user must sign in to accept.
+**Invites:** 256-bit random token, stored hashed, valid for 72 hours, single use, revocable. The link carries the token in the URL fragment so it stays out of proxy logs. On acceptance, re-check that the inviter still holds every offered scope. An existing user must sign in to accept. A new account becomes active only after two-factor setup.
 
 ---
 
@@ -738,7 +753,10 @@ Portable types only: text IDs, `BIGINT` epoch milliseconds, JSON as text. SQLite
 | Table | Columns | Constraints |
 |---|---|---|
 | `users` | `id, username, username_norm, password_hash, disabled_at, created_at, updated_at` | `username_norm` unique |
-| `sessions` | `id_hash PK, user_id, csrf_hash, created_at, last_seen_at, expires_at, ip, user_agent` | FK cascade; index `expires_at` |
+| `user_totp` | `user_id PK, secret_enc, confirmed_at?, last_used_step` | FK cascade |
+| `recovery_codes` | `id, user_id, code_hash, used_at?` | `code_hash` unique |
+| `login_challenges` | `id_hash PK, user_id, attempts, expires_at` | Index `expires_at` |
+| `sessions` | `id_hash PK, user_id, csrf_hash, created_at, reauth_at, last_seen_at, expires_at, ip, user_agent` | FK cascade; index `expires_at` |
 | `grants` | `id, user_id, server_id?, scope, granted_by, created_at` | Partial unique indexes for global and server grants |
 | `invites` | `id, token_hash, server_id?, scopes_json, created_by, expires_at, accepted_by?, accepted_at?, revoked_at?` | `token_hash` unique |
 | `servers` | `id, display_name, desired_state, install_state, draft_revision, applied_revision?, created_at, deleted_at?` | |
@@ -767,7 +785,7 @@ object Grants : Table("grants") {
 }
 ```
 
-**Password storage:** AES-256-GCM, key at `/etc/catopanel/secret.key` (0640, `root:catopanel`). This protects a leaked database, not a compromised daemon.
+**Server password and TOTP secret storage:** AES-256-GCM, key at `/etc/catopanel/secret.key` (0640, `root:catopanel`). This protects a leaked database, not a compromised daemon.
 
 **Files and the database cannot commit together.** For each file mutation: insert an `operations` row with the intended hashes, change the file, then commit the result and audit event. On startup, compare unfinished operations with disk and mark them completed, rolled back or *needs attention*.
 
@@ -783,7 +801,10 @@ Base path `/api/v1`. JSON only, except uploads. Errors use `application/problem+
 
 | Method and path | Scope | Notes |
 |---|---|---|
-| `POST /auth/login`, `/auth/logout` | public / session | Rotates session ID on login |
+| `POST /auth/login`, `/auth/logout` | public / session | Login returns a challenge, not a session |
+| `POST /auth/2fa/verify` | challenge | TOTP or recovery code; creates the session |
+| `POST /auth/2fa/enroll`, `/auth/2fa/confirm` | challenge or recent sign-in | Shows recovery codes once |
+| `POST /auth/reauth` | session | Password and code; allows sensitive actions for 10 min |
 | `GET /auth/me` | session | User, grants, CSRF token |
 | `POST /auth/password` | session | Needs current password; ends other sessions |
 | `GET, DELETE /auth/sessions[/{sid}]` | session | Own sessions |
@@ -869,9 +890,13 @@ data: {"v":1,"draft":false,"restartRequired":true,"reasons":["MODS_CHANGED"],"up
 
 - **Bind:** default `127.0.0.1:8420`. Any non-loopback bind requires `allowInsecureBind: true` and logs a warning.
 - **Proxy headers:** ignored unless the peer is in `trustedProxies`. The public origin is configured, never taken from `Host`.
-- **Passwords:** Argon2id (start at 64 MB, 3 iterations; tune on the VPS), at least 12 characters. Limit concurrent hashes so logins cannot exhaust memory. Unknown users still incur a hash.
+- **Passwords:** Argon2id (start at 64 MB, 3 iterations; tune on the host), at least 12 characters. Limit concurrent hashes so logins cannot exhaust memory. Unknown users still incur a hash.
 - **Sessions:** 256-bit random ID, stored hashed. Cookie `__Host-cato`, `Secure; HttpOnly; SameSite=Strict; Path=/`. 12 h idle, 7 days absolute.
+- **Two-factor:** TOTP for every account, with no skip option. Accept one 30 s step either side; reject a reused step. A challenge lasts 5 minutes and allows 5 attempts. Issue 10 single-use recovery codes, stored hashed.
+- **Lost authenticator:** an admin can reset a sub-admin's two-factor, which ends all their sessions. Only `ctl reset-2fa` over SSH can reset an admin. All resets are audited.
+- **Recent sign-in required:** changing permissions, creating invites, revealing the server password, changing two-factor, and deleting a server.
 - **CSRF:** `X-CSRF-Token` on every state-changing call plus an exact `Origin` check. Login and invite acceptance also check `Origin`.
+- **Client address:** Caddy sets the forwarded address and the daemon trusts it only from loopback. Test that a visitor cannot spoof it to avoid limits.
 - **Rate limits:** login 5/min per IP and progressive delay per account, without a permanent lockout. Invites 10/min per IP; mod plans 10/min per user; general 300/min per user.
 - **Headers:** strict CSP without inline script, `frame-ancestors 'none'`, `nosniff`, `Referrer-Policy: no-referrer`. HSTS is set at the proxy.
 - **Secrets:** a `Secret` type whose `toString()` is `********`. A log filter also removes known secret values from panel logs, console lines, previews and SteamCMD output.
@@ -947,6 +972,47 @@ thunderstore:
 
 Proxy examples must disable buffering for SSE paths, raise the read timeout, and match the upload limit.
 
+### Production host
+
+Specific facts about the owner's host live in `DOCS/private/HOST.md`, which git ignores. Refer to the host only as SSH alias `cato-host`. Keep its address, domains, service list, ports, world names, server IDs and security settings out of the repository, issues and commit messages.
+
+What the design must handle, learned from read-only inspection:
+
+- The host already runs PufferPanel, other games and web services. Memory is shared, so check headroom before starting a second copy of any server.
+- Java 21, SteamCMD, its 32-bit libraries and Caddy may already be installed. Reuse them. Do not assume Node or PostgreSQL: ship a built frontend and use SQLite.
+- Do not assume a default-deny firewall. The loopback bind is essential, and M9 verifies it from outside.
+- PufferPanel 3.0.9 runs its games in one systemd unit with `KillMode=control-group`, so **restarting PufferPanel stops its games.**
+- An existing server may have been installed without SteamCMD and have no Steam manifest. Import does a fresh install; it does not copy the game folder.
+- Existing mods may sit loose in one shared folder and cannot be matched to packages reliably. Import marks them **Untracked** and never installs a tracked copy beside them.
+- 1.0 worlds are folders (`worlds_local/<world>/` with `_main.<n>.fwl2` and `.chunk` files). Copy the whole folder.
+- Mod configs may contain webhook URLs. Redaction must cover them.
+
+**Panel access:** public HTTPS on its own subdomain, through the existing Caddy. The daemon stays on `127.0.0.1:8420`.
+
+```caddyfile
+panel.example.com {
+    request_body {
+        max_size 256MB
+    }
+    header Strict-Transport-Security "max-age=31536000"
+    reverse_proxy 127.0.0.1:8420
+}
+```
+
+- Use a dedicated subdomain, not a path on an existing site, so cookies and scripts stay separate from other services.
+- Certificate logs make the subdomain public, so do not rely on it being hard to guess.
+- The sign-in page shows no version, server names or user names, and gives the same error for a wrong user or password.
+- Fast shutoff: remove this site and reload Caddy. Game servers keep running.
+
+**Installer rules**
+
+- Show all planned changes and ask before making them. Create only CatoPanel's own users, paths, units and polkit rule.
+- Never edit `/var/lib/pufferpanel`, `/etc/pufferpanel` or existing units. Never run `apt upgrade`, and never restart unrelated services.
+- Treat ports in PufferPanel definitions as reserved, even when the server is stopped.
+- Validate the Caddy file before a reload; never restart Caddy.
+- Print firewall commands for the operator to run; do not change the firewall.
+- `ctl doctor` reports weak SSH settings, such as password login for root, as advice only.
+
 **Ports:** Valheim uses UDP `port` and `port + 1` on the Steam backend. Crossplay uses a relay and needs no forwarding. The panel port must never be opened publicly.
 
 ---
@@ -980,6 +1046,9 @@ Proxy examples must disable buffering for SSE paths, raise the read timeout, and
 | Crash halfway through a mod install | Operation journal finishes or rolls back | I |
 | Thunderstore down or malformed | Clear error; installed mods and zip upload unaffected | I |
 | Sub-admin grants themselves more | `403`, audited | I |
+| Password stolen | Sign-in stops at the two-factor step; attempts limited and audited | I, E |
+| Two-factor code replayed or guessed | Rejected; challenge ends after 5 attempts | I |
+| Phone lost | Recovery code, admin reset, or `ctl reset-2fa` for an admin | I |
 | Access revoked with console open | Stream closes within 5 s | I |
 | Game buffers its output | Lines visible within 1 s, by redirect or PTY relay | L |
 | Split UTF-8, partial line, `\r` progress, ANSI colour | Rendered correctly, same as a terminal | U |
@@ -1003,18 +1072,52 @@ Work in order. One milestone per Claude Code session or branch. **Do not tick a 
 - Facts marked *unknown* are resolved by M0 fixtures, not by assumption. If a fixture contradicts this plan, update the plan in the same change.
 - `./gradlew check` and frontend checks must pass before a milestone ends.
 
-**Environments:** The Windows workstation has JDK 25 and Node 24 and can run everything except Linux gates. Its only WSL distribution is Docker Desktop's, so `L` gates need an Ubuntu 24.04 WSL2 distribution with systemd, or a disposable VPS. Never run them on a VPS with live worlds.
+**Environments**
+
+| Where | Used for |
+|---|---|
+| Windows workstation (JDK 25, Node 24) | Editing, unit, integration and browser tests |
+| `cato-test`: Ubuntu 24.04 in WSL2 on the same workstation | All `L` gates and every crash, kill and symlink test |
+| `cato-host` (production) | Read-only checks until M9. **Never run gates here:** it carries live worlds and other services |
+
+The workstation was checked on 2026-12-24: WSL 3.0.5, 8 cores, 32 GB RAM (19 GB free), 117 GB free on C:.
+
+| Installed 2026-12-24 | `cato-test` |
+|---|---|
+| Ubuntu | 24.04.5 |
+| Kernel | 6.18.58.1 (WSL2) |
+| systemd | 255.4-1ubuntu8.17 |
+| polkitd | 124-2ubuntu1.24.04.4 |
+| glibc | 2.39 |
+| cgroup | v2 |
+
+systemd reports `running` with no failed units, and a basic sandboxed unit works. The default user `cato` has passwordless sudo, which is for this test system only. To recreate it:
+
+```powershell
+wsl --install Ubuntu-24.04 --name cato-test --no-launch
+wsl -d cato-test -- systemctl is-system-running    # running, or degraded with a known cause
+```
+
+- Match `cato-host`: Ubuntu 24.04, systemd 255, polkit 124. Confirm versions before relying on a result.
+- Clone the repo inside the Linux filesystem. Under `/mnt/x`, permissions, locks and atomic renames behave differently and would invalidate tests.
+- Keep a `cato-test` shell open during long tests; WSL can stop an idle distribution even when services are running.
+- Simulate a reboot with `wsl --shutdown`. This also stops Docker Desktop.
+- Use the WSL IP address to join a test server from Windows; UDP is not forwarded through `localhost` in the default network mode.
+- Never copy live passwords, webhooks or player IDs into it.
+- **Limits:** WSL uses Microsoft's kernel, not Ubuntu's, so sandbox, AppArmor, cgroup and performance results are repeated as non-destructive checks at the start of M9, using a fake server under CatoPanel's own units.
 
 ### M0: Prove host and game assumptions
 
-Needs a disposable Linux host. Throwaway scripts only.
+Runs in `cato-test`. Throwaway scripts only.
 
 - [ ] Install app 896660 with SteamCMD. Save the shipped `start_server.sh`, manual, manifest, and success and failure output.
 - [ ] Capture vanilla, crossplay and BepInEx logs for start, ready, join, leave, save and stop. Redact IDs and IPs.
 - [ ] Measure the delay from game output to `console.log`, vanilla and BepInEx. Decide on the PTY relay.
 - [ ] Compare cgroup CPU and memory with `top` for the same process.
+- [x] Install `cato-test` and record its OS, kernel, systemd and polkit versions beside those of `cato-host`.
 - [ ] Time SIGINT shutdown and confirm the save. Repeat with SIGTERM for comparison.
 - [ ] Test world rules on a scratch world: each preset, preset plus modifier, then removing flags. Record what persists.
+- [ ] Test `-resetmodifiers`, `Fire`, `NoPortals` and `firehazards`.
 - [ ] Test lists: `Steam_`, `Xbox_` and `V_` IDs where accounts allow; live reload; in-game ban writes.
 - [ ] Prove section 6 and 12 units: sandbox with Mono and BepInEx, polkit allow and deny, group inheritance, backoff, start limit.
 - [ ] Update this plan and section 15 with the results.
@@ -1061,13 +1164,14 @@ bash deploy/bin/test-cato-launch.sh
 
 - [ ] `ctl create-owner` and `reset-password`; login, logout, sessions, CSRF, rate limits.
 - [ ] Scopes, grant rules, role presets, invites, member management and audit writer.
-- [ ] Sign-in, Users and Access screens.
+- [ ] Two-factor enrolment, verification, recovery codes, resets and recent sign-in checks.
+- [ ] Sign-in, two-factor, Users and Access screens.
 - [ ] Table-driven test that every route is listed with a scope; an unlisted route fails the build.
 - [ ] Tests for all eight rules in section 9, including concurrent removal of the last two admins.
-- [ ] **Accept:** an invited Moderator can edit lists, cannot see settings, and loses access within 5 s of removal.
+- [ ] **Accept:** no session exists before two-factor succeeds; an invited Moderator can edit lists, cannot see settings, and loses access within 5 s of removal.
 
 ```bash
-./gradlew :core:test --tests '*access*' :daemon:test --tests '*AccessMatrix*' --tests '*Csrf*' --tests '*Invite*'
+./gradlew :core:test --tests '*access*' :daemon:test --tests '*AccessMatrix*' --tests '*Csrf*' --tests '*Invite*' --tests '*TwoFactor*'
 npm --prefix frontend run e2e -- access.spec.ts
 ```
 
@@ -1131,7 +1235,7 @@ tr '\0' '\n' < /proc/<pid>/environ | grep -E 'DOORSTOP|LD_'
 - [ ] Proxy examples, firewall notes, security notes and an operator guide.
 - [ ] Audit screens, accessibility pass, 360 px pass, and full failure-matrix run.
 - [ ] Load check: 100,000 log lines per minute, 10 viewers, stable daemon memory.
-- [ ] **Accept:** a person following only the guide reaches a joinable server on a clean VPS, invites a sub-admin, survives a reboot and upgrades the panel without disconnecting players.
+- [ ] **Accept:** a person following only the guide reaches a joinable server on a clean Ubuntu 24.04 machine, invites a sub-admin, survives a reboot and upgrades the panel without disconnecting players.
 
 ```bash
 ./gradlew clean check :daemon:installDist && npm --prefix frontend run e2e
@@ -1139,6 +1243,30 @@ sudo deploy/install.sh && sudo deploy/install.sh      # second run makes no chan
 sudo -u catopanel /usr/lib/catopanel/ctl/bin/ctl doctor
 systemd-analyze security catopanel.service catopanel-server@<id>.service
 ss -ltnp | grep 8420                                  # loopback only
+```
+
+### M9: Install on `cato-host` and move Valheim over
+
+Each step on the host needs the owner's go-ahead. Move one server at a time, starting with a stopped one.
+
+- [ ] Preflight with `ctl doctor`: memory, disk, ports, versions and conflicts. No changes.
+- [ ] Security review of the sign-in, permission, upload and file code. Fix every high finding before going public.
+- [ ] Install beside PufferPanel. Create the owner and set up two-factor through an SSH tunnel, before the site is public.
+- [ ] Owner points a subdomain at the host. Add the Caddy site, validate, reload, and confirm existing sites still work.
+- [ ] Invite one sub-admin from an outside network and test their limits. Confirm from an outside machine that 8420 is unreachable on the public address.
+- [ ] Repeat the sandbox, polkit, cgroup and console checks with the fake server. Start and stop only CatoPanel's own units.
+- [ ] `ctl import-pufferpanel <id> --dry-run`: report settings, unknown keys, mods, lists, world size and ports. Mask secrets.
+- [ ] Import a **copy**: fresh game install, copied world, lists, configs and Untracked mods. Import world rules exactly as they were, listing any that were rejected.
+- [ ] Start the copy on a spare port with `-public 0`. Check world, mods, admins and logs.
+- [ ] Cut over: stop the original through PufferPanel, confirm the save, copy the world again, start on the original port.
+- [ ] Keep the PufferPanel copy untouched, stopped and with auto-start off for at least 14 days.
+- [ ] **Rollback:** stop the CatoPanel server, start the PufferPanel one. Progress made since cutover stays in CatoPanel's copy and is not merged back.
+- [ ] **Accept:** the owner joins the moved server with the same character, build and permissions; other services show unchanged start times; both panels never run the same world at once.
+
+```bash
+ssh cato-host 'systemctl show -p ActiveEnterTimestamp pufferpanel caddy docker'   # same before and after
+ssh cato-host 'caddy validate --config /etc/caddy/Caddyfile'
+ssh cato-host 'ss -lunp | grep valheim_server'                                    # one process per port
 ```
 
 ---
@@ -1153,9 +1281,9 @@ ss -ltnp | grep 8420                                  # loopback only
 | PlayStation and Switch ID formats | Warn, allow | M0 or a player's log |
 | Stop timeout on large worlds | 150 s | M0, then real worlds |
 | Password optional for private servers | Required | Owner, after v1 |
-| TOTP for sub-admins and owner | Deferred; recommended first addition after v1 | Owner |
 | Separate UID per server | Shared `valheim` user | Owner, if servers have mutually untrusted admins |
 | Backup and restore phase | Not in v1 | Separate plan |
+| Subdomain for the panel | `panel.example.com` placeholder | Owner, before M9 |
 | Project license | None chosen | Owner, before publishing |
 
 ---
@@ -1172,7 +1300,10 @@ Checked 2026-12-24. **Direct** means the primary file, API or source was read. *
 | Permission model and license | Direct | [PufferPanel source](https://github.com/PufferPanel/PufferPanel) |
 | Library versions | Direct | Maven Central, Gradle and npm registries |
 | Console and stats behaviour, and the two defects | Direct, by reading code; not run | PufferPanel `servers/tty.go`, `servers/server.go`, `tracker.go`, `cache.go`, `Console.vue`, `consoleWorker.js`, `Stats.vue` at `4973934` |
-| 1.0 world folder format, unchanged flags, `V_` IDs, console players cannot mod | Secondary | [Host Havoc 1.0 notes](https://hosthavoc.com/blog/valheim-1-0-update-server-owners) |
+| 1.0 world folder, `V_` IDs, readiness line, mod environment, log format, host facts | Direct | Read-only SSH inspection of `cato-host`, Valheim 1.0.32 |
+| 1.0 documented flags and list format | Direct | Manual shipped with the 1.0.32 server |
+| Undocumented flags and key names | Direct for presence, effect untested | Strings in `assembly_valheim.dll` 1.0.32 |
+| Console players cannot mod; old worlds convert on first load | Secondary | [Host Havoc 1.0 notes](https://hosthavoc.com/blog/valheim-1-0-update-server-owners) |
 | Ktor fixes in 3.6.1 and 3.6.2 | Secondary | [CVE-2026-123318](https://stack.watch/vuln/CVE-2026-123318/), [CVE-2026-142046](https://stack.watch/vuln/CVE-2026-142046/), [CVE-2026-142049](https://stack.watch/vuln/CVE-2026-142049/) |
 | SIGTERM may skip the save | Secondary, anecdotal | Community systemd units |
 | Meaning of SteamCMD `0x202` and `0x602` | Disputed | [LinuxGSM](https://docs.linuxgsm.com/steamcmd/errors) |
