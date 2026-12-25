@@ -7,8 +7,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "api:generate": "openapi-typescript ../contracts/openapi.yaml -o src/api/schema.d.ts",
-    "check:api": "openapi-typescript ../contracts/openapi.yaml -o src/api/schema.d.ts --check",
+    "api:generate": "openapi-typescript ../contracts/openapi.yaml --default-non-nullable=false -o src/api/schema.d.ts",
+    "check:api": "openapi-typescript ../contracts/openapi.yaml --default-non-nullable=false -o src/api/schema.d.ts --check",
     "check:types": "node node_modules/typescript-7/bin/tsc --noEmit",
     "check:lint": "oxlint --deny-warnings",
     "test": "vitest run",

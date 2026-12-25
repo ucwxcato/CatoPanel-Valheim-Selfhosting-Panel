@@ -1,0 +1,36 @@
+unmanaged	
+preset normal	-resetmodifiers -preset normal
+preset casual	-resetmodifiers -preset casual
+preset easy	-resetmodifiers -preset easy
+preset hard	-resetmodifiers -preset hard
+preset hardcore	-resetmodifiers -preset hardcore
+preset immersive	-resetmodifiers -preset immersive
+preset hammer	-resetmodifiers -preset hammer
+combat veryeasy	-resetmodifiers -preset normal -modifier combat veryeasy
+combat easy	-resetmodifiers -preset normal -modifier combat easy
+combat hard	-resetmodifiers -preset normal -modifier combat hard
+combat veryhard	-resetmodifiers -preset normal -modifier combat veryhard
+deathpenalty casual	-resetmodifiers -preset normal -modifier deathpenalty casual
+deathpenalty veryeasy	-resetmodifiers -preset normal -modifier deathpenalty veryeasy
+deathpenalty easy	-resetmodifiers -preset normal -modifier deathpenalty easy
+deathpenalty hard	-resetmodifiers -preset normal -modifier deathpenalty hard
+deathpenalty hardcore	-resetmodifiers -preset normal -modifier deathpenalty hardcore
+resources muchless	-resetmodifiers -preset normal -modifier resources muchless
+resources less	-resetmodifiers -preset normal -modifier resources less
+resources more	-resetmodifiers -preset normal -modifier resources more
+resources muchmore	-resetmodifiers -preset normal -modifier resources muchmore
+resources most	-resetmodifiers -preset normal -modifier resources most
+raids none	-resetmodifiers -preset normal -modifier raids none
+raids muchless	-resetmodifiers -preset normal -modifier raids muchless
+raids less	-resetmodifiers -preset normal -modifier raids less
+raids more	-resetmodifiers -preset normal -modifier raids more
+raids muchmore	-resetmodifiers -preset normal -modifier raids muchmore
+portals casual	-resetmodifiers -preset normal -modifier portals casual
+portals hard	-resetmodifiers -preset normal -modifier portals hard
+portals veryhard	-resetmodifiers -preset normal -modifier portals veryhard
+key nobuildcost	-resetmodifiers -preset normal -setkey nobuildcost
+key playerevents	-resetmodifiers -preset normal -setkey playerevents
+key passivemobs	-resetmodifiers -preset normal -setkey passivemobs
+key nomap	-resetmodifiers -preset normal -setkey nomap
+key fire	-resetmodifiers -preset normal -setkey fire
+key noportals	-resetmodifiers -preset normal -setkey noportals

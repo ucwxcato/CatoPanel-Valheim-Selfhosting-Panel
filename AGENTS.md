@@ -39,7 +39,7 @@ CatoPanel is a self-hosted control panel for Valheim dedicated servers on one Li
 | `deploy/` | systemd units, polkit rule, launchers, proxy examples, installer |
 | `testkit/` | Fake Valheim server and fake supervisor |
 
-`core/`, `host/` and `ctl/` are empty until M2 to M4.
+`host/` and `ctl/` are empty until M3 and M4. `core/` has only `launch/` so far.
 
 ## Commands
 
@@ -55,6 +55,8 @@ npm --prefix frontend run e2e            # browser tests
 npm --prefix frontend run api:generate   # after changing openapi.yaml
 ./gradlew resolveAll --write-locks       # after changing a library version
 ./gradlew :daemon:run --args="--config dev.yaml"
+./gradlew :core:test -PupdateGoldens     # rewrites expected launch files; review the diff
+bash deploy/bin/test-cato-launch.sh      # Linux only
 sudo ./gradlew :host:linuxTest           # cato-test only
 ```
 

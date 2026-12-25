@@ -1,18 +1,26 @@
 #!/usr/bin/env bash
-# deploy/bin/cato-launch (root-owned, 0755)
+# Root-owned, 0755. Starts one server from the launch file CatoPanel compiled.
+# Exit codes: 64 bad ID, 65 missing or damaged launch file, 75 game files are being updated.
 set -euo pipefail
 id=${1:-}
 [[ $id =~ ^[a-z0-9]{12}$ ]] || exit 64
 # The game inherits this shared lock, so SteamCMD cannot update a running server.
 exec 8>> "/srv/catopanel/servers/$id/.lock"
 flock --shared --nonblock 8 || exit 75
-envs=(); argv=()
+file=/srv/catopanel/launch/$id.launch
+[[ -f $file && -r $file ]] || exit 65
+envs=(); argv=(); complete=
 while IFS= read -r -d '' record; do
+  [[ -z $complete ]] || exit 65
   case $record in
-    E:*) envs+=("${record#E:}") ;;
+    E:*) [[ $record =~ ^E:[A-Za-z_][A-Za-z0-9_]*= ]] || exit 65
+         envs+=("${record#E:}") ;;
     A:*) argv+=("${record#A:}") ;;
+    Z:) complete=1 ;;
     *) exit 65 ;;
   esac
-done < "/srv/catopanel/launch/$id.launch"
+done < "$file"
+# What follows the last NUL is a cut-off record.
+[[ -n $complete && -z $record ]] || exit 65
 [[ ${argv[0]:-} == ./valheim_server.x86_64 ]] || exit 65
 exec env "${envs[@]}" "${argv[@]}"

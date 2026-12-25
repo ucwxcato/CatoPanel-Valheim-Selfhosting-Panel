@@ -432,13 +432,17 @@ components:
     CreateServer:
       type: object
       additionalProperties: false
-      required: [name, world, password, port, runner]
+      required: [name, world, password, port]
       properties:
         name: { type: string, minLength: 1, maxLength: 64 }
         world: { type: string, minLength: 1, maxLength: 32 }
         password: { type: string, minLength: 5, maxLength: 64, writeOnly: true }
         port: { type: integer, minimum: 1024, maximum: 65534, description: The next port is used too. }
-        runner: { type: string, enum: [VANILLA, BEPINEX] }
+        runner:
+          type: string
+          enum: [VANILLA, BEPINEX]
+          default: BEPINEX
+          description: BEPINEX also installs the newest BepInEx pack.
     Operation:
       type: object
       additionalProperties: false

@@ -1,0 +1,27 @@
+E:LD_LIBRARY_PATH=./linux64
+E:SteamAppId=892970
+A:./valheim_server.x86_64
+A:-name
+A:Cato's Hall
+A:-port
+A:2456
+A:-world
+A:Midgard
+A:-password
+A:correct horse 7
+A:-savedir
+A:/srv/catopanel/servers/abc123def456/save
+A:-public
+A:0
+A:-crossplay
+A:-instanceid
+A:abc123def456
+A:-saveinterval
+A:1800
+A:-backups
+A:4
+A:-backupshort
+A:7200
+A:-backuplong
+A:43200
+Z:

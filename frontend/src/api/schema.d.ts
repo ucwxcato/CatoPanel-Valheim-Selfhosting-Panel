@@ -347,8 +347,12 @@ export interface components {
             password: string;
             /** @description The next port is used too. */
             port: number;
-            /** @enum {string} */
-            runner: "VANILLA" | "BEPINEX";
+            /**
+             * @description BEPINEX also installs the newest BepInEx pack.
+             * @default BEPINEX
+             * @enum {string}
+             */
+            runner?: "VANILLA" | "BEPINEX";
         };
         Operation: {
             id: string;

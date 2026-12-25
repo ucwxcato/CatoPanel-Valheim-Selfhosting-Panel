@@ -50,6 +50,7 @@ Later work must not silently reopen these. "Changed" marks a departure from the 
 | D17 | **The panel is public over HTTPS through the existing Caddy. Two-factor login is optional for every account.** SFTP (D19) is the one other public listener. | Sub-admins will not use a VPN. The owner changed two-factor from required to optional on 2026-12-25. **Accepted risk:** without it, a stolen password is enough to use everything that account can do, including installing mods. |
 | D18 | **Full file browser with an in-browser editor**, covering the whole server folder. | Requested by the owner on 2026-12-25, modelled on PufferPanel. Replaces the earlier config-only Files tab. |
 | D19 | **Built-in SFTP, with connection details shown in the panel.** It uses a separate generated SFTP password, never the account password. | Requested by the owner on 2026-12-25. PufferPanel accepts the account password over SFTP, which would skip two-factor for people who turn it on, and puts the panel password in SFTP apps. |
+| D20 | **New servers get the newest BepInEx pack by default.** Vanilla stays available in the create form. "Newest" is decided once, at creation; existing servers are never updated on their own. | Requested by the owner on 2026-12-25. An automatic update could break a working set of mods. |
 
 ### Version baseline
 
@@ -108,7 +109,7 @@ Exposed 1.x lives under `org.jetbrains.exposed.v1.*`. Pre-1.0 examples with `org
 ### Main journeys
 
 1. **First run:** root runs the installer, then creates the owner from the CLI. There is no web setup page to race for.
-2. **Create a server:** name, world, ports, password, runner. The panel checks port conflicts, creates directories, and runs SteamCMD with live progress.
+2. **Create a server:** name, world, ports, password, and *Install BepInEx* (on by default). The panel checks port conflicts, creates directories, runs SteamCMD with live progress, then installs the newest BepInEx pack.
 3. **Change a setting:** edits save as a draft. *Review* shows a field diff, the exact command and its warnings. *Apply* writes the launch file. A badge stays until the server restarts.
 4. **Add a mod:** paste a Thunderstore reference or upload a zip. The panel shows a plan with dependencies, files, conflicts and client requirement. Confirm to install.
 5. **Invite a sub-admin:** pick a role preset, adjust permissions, copy a one-time link. The friend opens it and sets a password. Two-factor is offered, with a clear *Not now*.
@@ -269,7 +270,7 @@ data class ServerSettings(
     val backupShortSeconds: Int = 7200,
     val backupLongSeconds: Int = 43200,
     val worldRules: WorldRules = WorldRules.Unmanaged,
-    val runner: Runner = Runner.Vanilla,
+    val runner: Runner = Runner.BEPINEX,
 )
 
 sealed interface WorldRules {
@@ -281,16 +282,16 @@ sealed interface WorldRules {
     ) : WorldRules
 }
 
-enum class Runner { Vanilla, BepInEx }
+enum class Runner { VANILLA, BEPINEX }
 
-interface LaunchCompiler {
+object LaunchCompiler {
     fun compile(settings: ServerSettings, install: InstallFacts): CompileResult
 }
 // CompileResult = Invalid(errors) | Ready(LaunchSpec, warnings)
 // LaunchSpec(argv: List<String>, env: SortedMap<String, String>, sha256: String)
 ```
 
-`InstallFacts` holds detected paths and versions. The compiler does no I/O, so identical inputs always give identical bytes. Settings JSON has a `schemaVersion`; unknown enum values fail closed.
+`InstallFacts` holds what the host layer found: server ID, pack state, ports of other servers, worlds on disk and mods players need. The compiler does no I/O, so identical inputs always give identical bytes. Settings JSON has a `schemaVersion` and no password; unknown versions, fields and names are refused.
 
 ### Accepted world rules
 
@@ -337,15 +338,16 @@ identity -> network -> save options -> -resetmodifiers -> -preset -> -modifier (
 
 | Field | Rule | Result |
 |---|---|---|
-| All strings | No NUL, newline or control characters; no leading `-` | Error |
-| Name | 1 to 64 characters after trimming (panel limit) | Error |
+| All strings | No NUL, newline or control characters, no characters that reverse text order, valid Unicode; no leading `-` | Error |
+| Name | 1 to 64 characters after trimming (panel limit). The trimmed name is sent | Error |
 | World | `[A-Za-z0-9_ -]{1,32}`, no leading/trailing space (panel limit) | Error |
-| Password | Required, at least 5 characters, not contained in the server name | Error |
+| Password | Required, 5 to 64 characters. Not part of the server name, world name or instance ID, ignoring case, because those are shown | Error |
 | Port | 1024 to 65534; `port` and `port + 1` unused by other servers | Error |
 | Port | Currently bound by an unrelated process | Error at start |
 | Crossplay with a client-required mod | Console players cannot install mods | Warning |
-| Several crossplay servers | Give each a unique `-instanceid`; generated automatically | Automatic |
+| Several crossplay servers | Each crossplay server gets `-instanceid`, by default its server ID | Automatic |
 | Save interval | 60 to 86400 s; warn above 3600 | Error / warning |
+| Backups | 0 to 100; both intervals 60 s to 30 days (panel limits) | Error |
 | BepInEx runner | Pack installed and environment contract recognised | Error |
 | `-savedir` | Derived from server ID; not user-editable | n/a |
 
@@ -383,26 +385,36 @@ env  DOORSTOP_ENABLED=1
 One atomic file with NUL-terminated records, so values are never parsed by a shell:
 
 ```text
-E:LD_LIBRARY_PATH=./linux64\0E:SteamAppId=892970\0A:./valheim_server.x86_64\0A:-name\0A:Cato's Hall\0...
+E:LD_LIBRARY_PATH=./linux64\0E:SteamAppId=892970\0A:./valheim_server.x86_64\0A:-name\0A:Cato's Hall\0...Z:\0
 ```
+
+`Z:` must be the last record. Without it, a file cut off between two records could start the server with arguments missing.
 
 ```bash
 #!/usr/bin/env bash
-# deploy/bin/cato-launch (root-owned, 0755)
+# deploy/bin/cato-launch (root-owned, 0755). Starts one server from the launch file CatoPanel compiled.
+# Exit codes: 64 bad ID, 65 missing or damaged launch file, 75 game files are being updated.
 set -euo pipefail
 id=${1:-}
 [[ $id =~ ^[a-z0-9]{12}$ ]] || exit 64
 # The game inherits this shared lock, so SteamCMD cannot update a running server.
 exec 8>> "/srv/catopanel/servers/$id/.lock"
 flock --shared --nonblock 8 || exit 75
-envs=(); argv=()
+file=/srv/catopanel/launch/$id.launch
+[[ -f $file && -r $file ]] || exit 65
+envs=(); argv=(); complete=
 while IFS= read -r -d '' record; do
+  [[ -z $complete ]] || exit 65
   case $record in
-    E:*) envs+=("${record#E:}") ;;
+    E:*) [[ $record =~ ^E:[A-Za-z_][A-Za-z0-9_]*= ]] || exit 65
+         envs+=("${record#E:}") ;;
     A:*) argv+=("${record#A:}") ;;
+    Z:) complete=1 ;;
     *) exit 65 ;;
   esac
-done < "/srv/catopanel/launch/$id.launch"
+done < "$file"
+# What follows the last NUL is a cut-off record.
+[[ -n $complete && -z $record ]] || exit 65
 [[ ${argv[0]:-} == ./valheim_server.x86_64 ]] || exit 65
 exec env "${envs[@]}" "${argv[@]}"
 ```
@@ -417,7 +429,7 @@ exec env "${envs[@]}" "${argv[@]}"
 |---|---|---|
 | `RESTART` | Any launch change while running | Badge |
 | `CONNECTIVITY` | Port, password, crossplay or public changes | Listed in review |
-| `WORLD` | World name, world rules, or leaving `Unmanaged` | Type server name |
+| `WORLD` | World name, world rules, or leaving `Unmanaged`. On the first apply, only when `Managed` would replace the rules of a world already on disk | Type server name |
 | `WORLD_CONVERSION` | Loading an old `.fwl`/`.db` world with a 1.0+ server | Type server name; states that conversion happens on first load |
 
 `previewHash` is an HMAC with a server key, because a plain hash of a command containing a short password could be brute-forced.
@@ -732,6 +744,7 @@ quarantine -> inspect all entries -> build plan -> user confirms plan hash
 
 - **Dependencies:** resolve transitively and choose the highest required version. Report missing, disabled, older-than-required and cyclic dependencies. Installing dependencies is on by default but always visible in the plan.
 - **The BepInEx pack** is a dependency of most mods but is managed separately. It never installs as a plugin.
+- **New servers** get the newest pack right after SteamCMD finishes, unless Vanilla was chosen. If Thunderstore is down or the pack is unrecognised, the game install is kept, the reason is shown, and the owner can retry or start without mods. It never silently falls back to Vanilla.
 - **Disable:** rename the mod directory to `mods-disabled/`. Same filesystem, so it is atomic. Warn when enabled mods depend on it.
 - **Remove:** delete only files recorded for that mod. Keep modified and config files unless the user ticks *Also remove config*.
 - **Update:** move the old version aside, install the new one, restore the old one on any failure.
@@ -1144,6 +1157,7 @@ panel.example.com {
 | World files changed while the server runs | Refused, saying the server must be stopped | I |
 | Crash halfway through a mod install | Operation journal finishes or rolls back | I |
 | Thunderstore down or malformed | Clear error; installed mods and zip upload unaffected | I |
+| Thunderstore down while a server is created | Game install kept; retry or start without mods offered | I |
 | Sub-admin grants themselves more | `403`, audited | I |
 | Password stolen, two-factor on | Sign-in stops at the code step; attempts limited and audited | I, E |
 | Password stolen, two-factor off | Not prevented (accepted risk, D17). The user can see and end sessions; the audit log shows the address | I |
@@ -1249,20 +1263,27 @@ Built 2026-12-25. Results:
 - `checkPins` fails the build when any lockfile holds a pinned library below its catalog version. After changing a version, run `./gradlew resolveAll --write-locks`.
 - TypeScript 7 does the type check. `openapi-typescript` still needs the TypeScript 5 library, so both are installed, with 7 under the name `typescript-7`. Linting uses `oxlint`, because `typescript-eslint` does not support TypeScript 7.
 - `/components` in `npm run dev` shows every base component. It is not in the production build.
-- `core`, `host` and `ctl` are empty modules until M2 to M4.
 
 ### M2: Launch compiler
 
-- [ ] Model, validator, compiler, diff, impact classes and launch-file codec in `core`.
-- [ ] Golden files for vanilla, BepInEx, crossplay, every preset, modifier and key.
-- [ ] Property tests: same input gives same bytes; map order is irrelevant; preset precedes modifiers; codec round-trips; secrets never appear in redacted output.
-- [ ] Injection corpus: quotes, `$()`, backticks, Unicode, leading `-`, NUL, newlines.
-- [ ] **Accept:** all documented values covered; `cato-launch` passes the corpus to a fake binary byte-for-byte.
+- [x] Model, validator, compiler, diff, impact classes and launch-file codec in `core`.
+- [x] Golden files for vanilla, BepInEx, crossplay, every preset, modifier and key.
+- [x] Property tests: same input gives same bytes; map order is irrelevant; preset precedes modifiers; codec round-trips; secrets never appear in redacted output.
+- [x] Injection corpus: quotes, `$()`, backticks, Unicode, leading `-`, NUL, newlines.
+- [x] **Accept:** all documented values covered; `cato-launch` passes the corpus to a fake binary byte-for-byte.
 
 ```bash
 ./gradlew :core:test --tests '*launch*'
 bash deploy/bin/test-cato-launch.sh
 ```
+
+Built 2026-12-25. Results:
+
+- The expected files in `contracts/fixtures/launch/` are used twice: the core tests compare the compiler with them, and `test-cato-launch.sh` feeds the same files to the real launcher. That script needs Linux and runs in CI.
+- **Two launcher faults fixed.** A missing launch file gave exit 1, which systemd retries, instead of 65. A cut-off file started the server without its last argument; files now need the `Z:` end record.
+- **Checked with the real server** (1.0.32 on `cato-test`, under the systemd unit): BepInEx with crossplay and every kind of rule, and a server named `<$(touch pwned)>`. `/proc/<pid>/cmdline` equalled the compiled arguments, and the log showed the reset, then the preset, then the modifiers.
+- **With `-public 0` the game enforces no password rule.** It started with 4 characters, and with a password contained in the server name or equal to the world name. The panel's own check is the only one there. The rule was not tested with `-public 1`.
+- `-backups 0` starts normally. Whether it stops all backups was not checked.
 
 ### M3: Users, sessions and permissions
 
@@ -1287,7 +1308,8 @@ npm --prefix frontend run e2e -- access.spec.ts
 - [ ] Console pipeline: tailer, buffer, rotation, SSE replay and resume, worker parser, colour rendering.
 - [ ] Resource sampler, one-hour history, live graphs and log-derived player status.
 - [ ] Create-server flow, Overview and console drawer.
-- [ ] **Accept:** all lifecycle and SteamCMD rows in section 13 pass; a panel restart leaves the server's PID unchanged and the console resumes without loss; graphs agree with `top` within 10% under steady load.
+- [ ] Newest BepInEx pack on every new server by default (D20): Thunderstore client for one package, archive inspector with the malicious-zip corpus, contract check, pack install and retry. Moved here from M7. Writes go through a first version of `SafeRoot`, which M6 extends.
+- [ ] **Accept:** all lifecycle and SteamCMD rows in section 13 pass; a panel restart leaves the server's PID unchanged and the console resumes without loss; a new server starts with the newest pack loaded, and a failed pack download leaves a server that can be retried or started as Vanilla; graphs agree with `top` within 10% under steady load.
 
 ```bash
 ./gradlew :host:test :daemon:test
@@ -1336,9 +1358,9 @@ ssh -p 5658 <user>.<id>@<cato-test ip> id        # must fail
 
 ### M7: BepInEx and mods
 
-- [ ] Archive inspector and malicious-zip corpus; layout mapping; dependency resolver.
-- [ ] Thunderstore client against recorded responses, plus one opt-in live test.
-- [ ] Pack install with environment contract check; install, update, enable, disable, remove and reconcile.
+- [ ] Layout mapping and dependency resolver, using the archive inspector from M4.
+- [ ] Rest of the Thunderstore client (versions, dependencies) against recorded responses, plus one opt-in live test.
+- [ ] Pack update and removal; mod install, update, enable, disable, remove and reconcile.
 - [ ] Mods screen with plan review, code-execution notice and client labels.
 - [ ] **Accept:** on real Valheim 1.0+, install the pack and one mod, confirm both in the log, disable the mod, return to Vanilla and confirm no Doorstop variables remain. Injected failure at each install phase leaves the old version working.
 
