@@ -141,25 +141,28 @@ The panel should feel like a lamplit hall at night: roasted browns, parchment te
 
 | Token | Hex | Use |
 |---|---|---|
-| `bg-base` | `#1B1512` | Page background |
-| `bg-panel` | `#241C18` | Cards, rail, tables |
-| `bg-raised` | `#30261F` | Menus, dialogs, hover |
-| `bg-console` | `#14100D` | Console and code |
-| `border-control` | `#8A7461` | Input and button outlines |
-| `text` | `#F0E6D8` | Main text (parchment) |
-| `text-muted` | `#B8A48F` | Secondary text |
-| `accent-mead` | `#E0A04A` | Primary action, selection, focus; text on it is `#1B1512` |
-| `ok-moss` | `#9DBB74` | Running, success |
-| `danger-ember` | `#EE8268` | Crashed, errors, destructive actions |
-| `info-frost` | `#8FB8C9` | Information, updating, second chart series |
+| `bg-base` | `#120D0A` | Page background |
+| `bg-panel` | `#2C221C` | Cards, rail, tables; the solid version of glass |
+| `bg-raised` | `#43352B` | Menus, dialogs, hover |
+| `bg-console` | `#0B0806` | Console and code |
+| `border-control` | `#A68B74` | Input and button outlines |
+| `text` | `#F7EFE4` | Main text (parchment) |
+| `text-muted` | `#CDB9A4` | Secondary text |
+| `accent-mead` | `#EBAA4F` | Primary action, selection, focus; text on it is `#120D0A` |
+| `ok-moss` | `#A9CB7C` | Running, success |
+| `danger-ember` | `#F59079` | Crashed, errors, destructive actions |
+| `info-frost` | `#9CC9DC` | Information, updating, second chart series |
 
-- **Contrast:** every text and status colour is at least 5.6:1 on all four backgrounds; `border-control` is at least 3.3:1. Re-check when a token changes.
+- **Contrast:** every text and status colour is at least 5.1:1 on all four backgrounds; `border-control` is at least 3.7:1. On glass, measure the rendered pixels behind the text, not the token; keep text at 4.5:1 or better. Re-check when a token changes.
+- **Layers:** the page is darkest, panels are clearly lighter with a lit top edge, and inputs and the console are near black. Neighbouring layers must be easy to tell apart.
+- **Glass:** requested by the owner. Used on the side rail, the sticky header that content scrolls under, content panels, the save bar, dialogs and messages. Only the rail, header, save bar, dialogs and messages use `backdrop-filter`; panels are translucent without blur, to keep scrolling fast. The console, inputs and code stay solid. A soft hearth light behind the page gives the glass something to show.
+- **Turning glass off:** a switch under *Your account*, on by default. Devices that ask for more contrast always get the solid version. It deliberately does not follow the system transparency setting, because that is often off for speed and would hide the look; the switch covers that need.
 - **Warnings** use mead with an icon and a word, so they are not confused with a primary button.
 - **Type:** a readable sans for the interface, a monospace for console and commands, and an open-licensed carved-style face for the wordmark and page titles only. Self-host all fonts.
 - **Details:** a simple knotwork rule under page titles, rune-like server icons, and restrained copy such as "The hall is quiet" for an empty player list. Buttons and errors always use plain wording: *Stop server*, not a pun.
-- **Avoid:** wood or parchment textures behind data, glow effects, runes as body text, and decorative motion.
+- **Avoid:** wood or parchment textures behind data, glow on controls, runes as body text, and decorative motion.
 - **Assets:** use original artwork. Do not ship Valheim's logo, icons, fonts or screenshots, or imply that Iron Gate endorses the panel.
-- **Reference:** `DOCS/mockup/index.html` is a clickable mockup with made-up data. Once the owner approves it, real screens match its layout, wording and theme. It is not production code.
+- **Reference:** `DOCS/mockup/index.html` is a clickable mockup with made-up data. The owner approved the look on 2026-12-25; real screens match its layout, wording and theme. It is not production code.
 - **Signature detail:** the knotwork band over each server page takes the colour of the server's state.
 - **Fonts:** Metamorphous for the wordmark and titles, Alegreya Sans for the interface, Red Hat Mono for the console. All use the SIL Open Font License; ship the license files.
 - Components use tokens only, never raw hex, so a second theme stays possible.

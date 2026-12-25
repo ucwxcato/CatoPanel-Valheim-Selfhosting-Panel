@@ -43,7 +43,7 @@ function knot() {
     return d;
   };
   const draw = (d) => [
-    s("path", { d, fill: "none", stroke: "var(--bg-panel)", "stroke-width": 7.5 }),
+    s("path", { d, fill: "none", stroke: "var(--bg-base)", "stroke-width": 7.5 }),
     s("path", { d, fill: "none", stroke: "currentColor", "stroke-width": 3.2 }),
   ];
   // Both strands, then the first again over the middle crossing so they weave.
@@ -329,7 +329,7 @@ function chart(title, data, unit, max, color, fmt) {
 const pct = (v) => `${v.toFixed(0)}%`, gb = (v) => `${v.toFixed(2)} GB`;
 function charts() {
   const x = sv();
-  return [chart("Processor", x.cpu, "%", 100, "var(--mead)", pct), chart("Memory", x.mem, " GB", 8, "var(--frost)", gb),
+  return [h("section", { cls: "panel" }, chart("Processor", x.cpu, "%", 100, "var(--mead)", pct)), h("section", { cls: "panel" }, chart("Memory", x.mem, " GB", 8, "var(--frost)", gb)),
     x.state === "running" && x.cpu.length > 1 && h("div", {},
       h("button", { cls: "btn plain flush", "aria-expanded": String(S.numbers), onclick: () => { S.numbers = !S.numbers; render(); } }, S.numbers ? "Hide the numbers" : "Show as numbers"),
       S.numbers && h("div", { cls: "table-short", tabindex: 0 }, h("table", {}, h("thead", {}, h("tr", {}, ["When", "Processor", "Memory"].map((t) => h("th", {}, t)))),
@@ -339,20 +339,20 @@ const views = {
   overview() {
     const x = sv();
     return [
-      x.state === "crashed" && h("div", { cls: "notice bad" }, h("div", {}, h("h2", {}, "The server failed to start 6 times"),
+      x.state === "crashed" && h("div", { cls: "notice bad panel" }, h("div", {}, h("h2", {}, "The server failed to start 6 times"),
         h("p", {}, "The last error came from a mod: Example Broken Mod. It may not work with this version of Valheim.")),
         can("mods.manage") && h("button", { cls: "btn", onclick: () => { x.applied.runner = x.draft.runner = "vanilla"; record("Switched to starting without mods"); start(x); } }, "Start without mods")),
-      x.reasons.length > 0 && h("div", { cls: "notice" }, h("div", {}, h("h2", {}, "Restart to use your changes"), h("p", { cls: "muted" }, [...new Set(x.reasons)].join(", ") + " since the last start.")),
+      x.reasons.length > 0 && h("div", { cls: "notice panel" }, h("div", {}, h("h2", {}, "Restart to use your changes"), h("p", { cls: "muted" }, [...new Set(x.reasons)].join(", ") + " since the last start.")),
         h("button", { cls: "btn primary", disabled: !(can("stop") && can("start")), onclick: () => askStop(x, true) }, "Restart server")),
       h("div", { cls: "overview" }, h("div", { id: "charts" }, charts()),
         h("div", { cls: "aside" },
-          h("section", {}, h("h2", {}, "In the hall"), x.players.length
+          h("section", { cls: "panel" }, h("h2", {}, "In the hall"), x.players.length
             ? [h("ul", { cls: "people" }, x.players.map((p) => h("li", {}, h("span", {}, p[0]), h("span", { cls: "muted" }, p[1])))), h("p", { cls: "muted small" }, "Estimated from the server log.")]
             : h("p", { cls: "muted" }, x.state === "running" ? "The hall is quiet. Nobody is online." : "Nobody can join while the server is off.")),
-          h("section", {}, h("h2", {}, "How to join"),
+          h("section", { cls: "panel" }, h("h2", {}, "How to join"),
             x.applied.crossplay && x.state === "running" && h("div", {}, h("p", { cls: "joincode" }, "123456"), h("p", { cls: "muted small" }, "Join code, for any platform")),
             h("dl", { cls: "facts" }, [["Address", `play.example.com:${x.applied.port}`], ["Players", x.applied.crossplay ? "Any platform" : "Steam only"], ["In server list", x.applied.public ? "Yes" : "No"]].map(([a, b]) => h("div", {}, h("dt", {}, a), h("dd", {}, b))))),
-          h("section", {}, h("h2", {}, "This server"),
+          h("section", { cls: "panel" }, h("h2", {}, "This server"),
             h("dl", { cls: "facts" }, [["World", x.applied.world], ["Running for", x.state === "running" ? x.up : "Not running"], ["Mods", x.applied.runner === "bepinex" ? `${mods.filter((m) => m.on && !m.core).length} active` : "Off"], ["Free disk", "180 GB"]].map(([a, b]) => h("div", {}, h("dt", {}, a), h("dd", {}, b))))))),
     ];
   },
@@ -365,7 +365,7 @@ const views = {
       h("p", { id: `h-${key}`, cls: p[key] ? "err small" : "muted small" }, p[key] || help));
     const tick = (id, label, help, on, fn, disabled = ro) => h("label", { cls: "check" }, h("input", { id, type: "checkbox", checked: on, disabled, onchange: (e) => upd(() => fn(e.target.checked)) }), h("span", {}, label, help && h("span", { cls: "muted small", style: "display:block" }, help)));
     const seg = (name, label, value, options, fn) => h("div", { cls: `seg ${name in MODS && value ? "set-by-you" : ""}`, role: "radiogroup", "aria-label": label }, options.map(([v, t]) => h("label", {}, h("input", { id: `s-${name}-${v || "preset"}`, type: "radio", name, checked: v === value, disabled: ro, onchange: () => upd(() => fn(v)) }), t)));
-    const group = (title, help, ...f) => h("section", { cls: "set" }, h("div", {}, h("h2", {}, title), help && h("p", { cls: "muted small" }, help)), h("div", { cls: "fields" }, f));
+    const group = (title, help, ...f) => h("section", { cls: "set panel" }, h("div", {}, h("h2", {}, title), help && h("p", { cls: "muted small" }, help)), h("div", { cls: "fields" }, f));
     return [
       ro && h("p", { cls: "muted", style: "margin-bottom:20px" }, "You can see these settings but not change them."),
       group("Identity", null, text("name", "Server name", "Shown in the server list."), text("world", "World", "Pick an existing world, or type a new name to create one."),
@@ -640,6 +640,7 @@ function account() {
   dialog("Your account", [
     h("div", { cls: "row" }, h("div", { style: "flex:1 1 260px" }, h("h3", {}, S.twofa ? "Two-factor sign-in is on" : "Two-factor sign-in is off"), h("p", { cls: "muted" }, "Optional. Asks for a code from your phone as well as your password, so a stolen password isn't enough to get in.")),
       h("button", { cls: "btn", type: "button", onclick: S.twofa ? () => { S.twofa = false; record("Turned off two-factor sign-in"); toast("Two-factor sign-in is off."); account(); } : setup }, S.twofa ? "Turn off" : "Turn on")),
+    h("label", { cls: "check" }, h("input", { type: "checkbox", id: "glass", checked: !document.documentElement.classList.contains("solid"), onchange: (e) => document.documentElement.classList.toggle("solid", !e.target.checked) }), h("span", {}, "Glass effects", h("span", { cls: "muted small", style: "display:block" }, "Turn off for solid panels, or if the page feels slow."))),
   ], [["Sign out", "", () => { closeDialog(); S.signedOut = true; render(); }], ["Done", "primary"]]);
 }
 function signIn() {
@@ -672,20 +673,20 @@ function render() {
   const color = x.reasons.length ? "c-mead" : STATES[x.state][1];
   const tabKeys = (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return; const i = tabs.findIndex((t) => t[0] === S.tab); S.tab = tabs[(i + d + tabs.length) % tabs.length][0]; render(); $(`tab-${S.tab}`).focus(); };
   const parts = views[S.tab]().flat().filter(Boolean), isBar = (n) => n.classList?.contains("savebar");
-  const body = parts.filter((n) => !isBar(n)), bar = parts.find(isBar);
+  const body = parts.filter((n) => !isBar(n)).map((n) => (n.tagName === "TABLE" ? h("div", { cls: "panel" }, n) : n)), bar = parts.find(isBar);
   const band = knot(); band.classList.add(color);
   app.replaceChildren(
     h("nav", { cls: "rail", "aria-label": "Servers" }, h("p", { cls: "wordmark" }, "CatoPanel"),
       h("div", { cls: "server-list" }, servers.map((q) => h("button", { cls: "server", id: `srv-${q.id}`, "aria-current": String(q.id === S.id), onclick: () => { S.id = q.id; S.follow = true; S.reveal = false; render(); } }, rune(q.rune), h("span", {}, h("b", {}, q.applied.name), h("span", { cls: "state" }, stateMark(q.state)))))),
       h("div", { cls: "rail-foot" }, h("label", { for: "role", cls: "small" }, "Preview as"), pick, h("button", { cls: "btn", id: "account", onclick: account }, "Your account"), h("p", { cls: "muted small note" }, "Mockup. All data is made up and nothing connects to a real server."))),
     h("main", { cls: "main" },
-      h("header", { cls: "lintel" }, band,
+      h("div", { cls: "view", id: "view", "data-k": S.id + S.tab }, h("header", { cls: "lintel" }, band,
         h("div", { cls: "head" }, h("div", {}, h("h1", {}, x.applied.name), h("div", { cls: "status row", "aria-live": "polite" }, stateMark(x.state), x.reasons.length > 0 && h("span", { cls: "tag warn" }, "Restart needed"))),
           h("div", { cls: "actions" },
             on || x.state === "stopping" ? [h("button", { cls: "btn", disabled: busy || !(can("stop") && can("start")), onclick: () => askStop(x, true) }, "Restart server"), h("button", { cls: "btn", disabled: busy || !can("stop"), onclick: () => askStop(x, false) }, "Stop server")]
               : h("button", { cls: "btn primary", disabled: busy || !can("start"), onclick: () => start(x) }, "Start server"))),
-        h("div", { cls: "tabs", role: "tablist", "aria-label": "Server pages", onkeydown: tabKeys }, tabs.map(([k, t]) => h("button", { cls: "tab", role: "tab", id: `tab-${k}`, "aria-controls": "view", tabindex: k === S.tab ? 0 : -1, "aria-selected": String(k === S.tab), onclick: () => { S.tab = k; render(); } }, t)))),
-      h("div", { cls: "view", id: "view", role: "tabpanel", "aria-labelledby": `tab-${S.tab}`, "data-k": S.id + S.tab }, h("div", { cls: "wrap" }, body), bar),
+        h("div", { cls: "tabs", role: "tablist", "aria-label": "Server pages", onkeydown: tabKeys }, tabs.map(([k, t]) => h("button", { cls: "tab", role: "tab", id: `tab-${k}`, "aria-controls": "page", tabindex: k === S.tab ? 0 : -1, "aria-selected": String(k === S.tab), onclick: () => { S.tab = k; render(); } }, t)))),
+      h("div", { cls: "page", id: "page", role: "tabpanel", "aria-labelledby": `tab-${S.tab}` }, h("div", { cls: "wrap" }, body)), bar),
       consoleDrawer()));
   drawLines();
   document.querySelector(".view").scrollTop = top;
