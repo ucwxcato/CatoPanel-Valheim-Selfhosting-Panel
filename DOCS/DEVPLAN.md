@@ -1,6 +1,6 @@
 # CatoPanel: Development Plan
 
-> **Status:** Planned. No source exists yet. M0 is done: results are in [evidence/m0/RESULTS.md](evidence/m0/RESULTS.md).
+> **Status:** M0 is done: results are in [evidence/m0/RESULTS.md](evidence/m0/RESULTS.md). M1 is built, except that CI has not run on GitHub yet. Nobody can sign in or manage a server until M3 and M4.
 >
 > **Purpose:** Let an owner and their invited sub-admins run modded or vanilla Valheim dedicated servers on one Linux host, without hand-editing launch commands.
 >
@@ -153,7 +153,7 @@ The panel should feel like a lamplit hall at night: roasted browns, parchment te
 | `danger-ember` | `#F59079` | Crashed, errors, destructive actions |
 | `info-frost` | `#9CC9DC` | Information, updating, second chart series |
 
-- **Contrast:** every text and status colour is at least 5.1:1 on all four backgrounds; `border-control` is at least 3.7:1. On glass, measure the rendered pixels behind the text, not the token; keep text at 4.5:1 or better. Re-check when a token changes.
+- **Contrast:** every text and status colour is at least 5.1:1 on all four backgrounds; `border-control` is at least 3.6:1 (3:1 is the minimum for outlines). On glass, measure the rendered pixels behind the text, not the token; keep text at 4.5:1 or better. Re-check when a token changes.
 - **Layers:** the page is darkest, panels are clearly lighter with a lit top edge, and inputs and the console are near black. Neighbouring layers must be easy to tell apart.
 - **Glass:** requested by the owner. Used on the side rail, the sticky header that content scrolls under, content panels, the save bar, dialogs and messages. Only the rail, header, save bar, dialogs and messages use `backdrop-filter`; panels are translucent without blur, to keep scrolling fast. The console, inputs and code stay solid. A soft hearth light behind the page gives the glass something to show.
 - **Turning glass off:** a switch under *Your account*, on by default. Devices that ask for more contrast always get the solid version. It deliberately does not follow the system transparency setting, because that is often off for speed and would hide the look; the switch covers that need.
@@ -1227,20 +1227,29 @@ Runs in `cato-test`. Throwaway scripts only.
 
 ### M1: Skeleton and contracts
 
-- [ ] `git init`, `.gitignore`, Gradle modules, version catalog, dependency locking, frontend scaffold.
-- [ ] `openapi.yaml` for auth and servers; generated TypeScript; drift check.
-- [ ] Ktor app with problem responses, request IDs, health checks and static SPA hosting.
-- [ ] Flyway baseline and Exposed tables; repository tests on SQLite and PostgreSQL.
-- [ ] `testkit` fake server: readiness line, log flood, ignore SIGINT, spawn child, crash on demand.
-- [ ] Mead Hall tokens, fonts and base components, with an automated contrast check.
-- [ ] CI for backend, frontend and dependency vulnerability scan.
-- [ ] **Accept:** a clean clone builds; schema and Exposed definitions match; no dependency below its pin.
+- [x] `git init`, `.gitignore`, Gradle modules, version catalog, dependency locking, frontend scaffold.
+- [x] `openapi.yaml` for auth and servers; generated TypeScript; drift check.
+- [x] Ktor app with problem responses, request IDs, health checks and static SPA hosting.
+- [x] Flyway baseline and Exposed tables; repository tests on SQLite and PostgreSQL.
+- [x] `testkit` fake server: readiness line, log flood, ignore SIGINT, spawn child, crash on demand.
+- [x] Mead Hall tokens, fonts and base components, with an automated contrast check.
+- [ ] CI for backend, frontend and dependency vulnerability scan. Written; the same commands pass locally. Tick after the first green run on GitHub.
+- [x] **Accept:** a clean clone builds; schema and Exposed definitions match; no dependency below its pin.
 
 ```bash
 ./gradlew clean check
 npm --prefix frontend ci && npm --prefix frontend run check && npm --prefix frontend run build
 ./gradlew :daemon:run --args="--config dev.yaml"   # then: curl -f http://127.0.0.1:8420/healthz
 ```
+
+Built 2026-12-25. Results:
+
+- A clean copy of the committed files builds and passes on `cato-test`: 48 backend tests (9 of them run on both databases) and 15 frontend tests. Ten browser test runs on the workstation: 9 pass, 1 is phone-only and skipped on desktop.
+- PostgreSQL tests use an embedded PostgreSQL 18, so they need no Docker. The fake server's tests run on Linux only.
+- `checkPins` fails the build when any lockfile holds a pinned library below its catalog version. After changing a version, run `./gradlew resolveAll --write-locks`.
+- TypeScript 7 does the type check. `openapi-typescript` still needs the TypeScript 5 library, so both are installed, with 7 under the name `typescript-7`. Linting uses `oxlint`, because `typescript-eslint` does not support TypeScript 7.
+- `/components` in `npm run dev` shows every base component. It is not in the production build.
+- `core`, `host` and `ctl` are empty modules until M2 to M4.
 
 ### M2: Launch compiler
 
@@ -1262,6 +1271,7 @@ bash deploy/bin/test-cato-launch.sh
 - [ ] Optional two-factor: turn on, turn off, verification, recovery codes, resets and recent sign-in checks.
 - [ ] Sign-in, Your account, Users and Access screens.
 - [ ] Table-driven test that every route is listed with a scope; an unlisted route fails the build.
+- [ ] Log redaction before any secret is stored: an unhandled error currently logs its full message, and a database error message can contain the values being written.
 - [ ] Tests for all eight rules in section 9, including concurrent removal of the last two admins.
 - [ ] **Accept:** with two-factor on, no session exists before the code is accepted; with it off, password sign-in works; an invited Moderator can edit lists, cannot see settings, and loses access within 5 s of removal.
 

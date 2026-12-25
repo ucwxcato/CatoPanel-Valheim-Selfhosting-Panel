@@ -1,0 +1,24 @@
+:root { color-scheme: dark; }
+html, body { min-height: 100%; }
+body {
+  color: var(--color-text);
+  font: 400 17px/1.45 var(--font-body);
+  font-variant-numeric: lining-nums;
+  background: var(--color-bg-base);
+}
+/* Hearth light, so glass has something behind it. Fixed to the window, whatever the page length. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(58vw 75vh at 84% 0%, rgb(168 98 38 / 0.62), transparent 72%),
+    radial-gradient(46vw 70vh at 0% 100%, rgb(140 64 36 / 0.6), transparent 72%),
+    radial-gradient(40vw 60vh at 34% 38%, rgb(52 84 98 / 0.4), transparent 72%);
+}
+h2 { font: 700 20px/1.25 var(--font-body); }
+h3 { font: 700 17px/1.3 var(--font-body); }
+code { font-family: var(--font-mono); font-size: 0.83em; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--color-accent-mead); outline-offset: 2px; }

@@ -1,0 +1,452 @@
+openapi: 3.1.0
+info:
+  title: CatoPanel API
+  version: 0.1.0
+  description: |
+    Source of truth for the REST API. Change this file first, then the backend, then run
+    `npm run api:generate` in `frontend`.
+
+    Every operation has `x-scope`: the permission it needs. `public`, `session` and `challenge`
+    are not grantable scopes; they describe who may call it.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+tags:
+  - name: auth
+  - name: servers
+
+paths:
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      x-scope: public
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [username, password]
+              properties:
+                username: { type: string, minLength: 1, maxLength: 64 }
+                password: { type: string, minLength: 1, maxLength: 1024 }
+      responses:
+        "200":
+          description: Signed in, or a code is needed because the account has two-factor on.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LoginResult" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      x-scope: session
+      parameters: [{ $ref: "#/components/parameters/Csrf" }]
+      responses:
+        "204": { description: Signed out. }
+        "401": { $ref: "#/components/responses/Problem" }
+  /auth/2fa/verify:
+    post:
+      operationId: verifyTwoFactor
+      tags: [auth]
+      x-scope: challenge
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [challenge, code]
+              properties:
+                challenge: { type: string, maxLength: 128 }
+                code: { type: string, maxLength: 32, description: A 6-digit code or a recovery code. }
+      responses:
+        "200":
+          description: Signed in.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+  /auth/2fa/enroll:
+    post:
+      operationId: enrollTwoFactor
+      tags: [auth]
+      x-scope: session
+      x-recent-sign-in: true
+      parameters: [{ $ref: "#/components/parameters/Csrf" }]
+      responses:
+        "200":
+          description: A new secret. It does nothing until confirmed.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [secret, otpauthUri]
+                properties:
+                  secret: { type: string }
+                  otpauthUri: { type: string }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+  /auth/2fa/confirm:
+    post:
+      operationId: confirmTwoFactor
+      tags: [auth]
+      x-scope: session
+      x-recent-sign-in: true
+      parameters: [{ $ref: "#/components/parameters/Csrf" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code]
+              properties:
+                code: { type: string, pattern: "^[0-9]{6}$" }
+      responses:
+        "200":
+          description: Two-factor is on. The recovery codes are shown only here.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [recoveryCodes]
+                properties:
+                  recoveryCodes: { type: array, items: { type: string } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+  /auth/2fa/disable:
+    post:
+      operationId: disableTwoFactor
+      tags: [auth]
+      x-scope: session
+      x-recent-sign-in: true
+      parameters: [{ $ref: "#/components/parameters/Csrf" }]
+      responses:
+        "204": { description: Two-factor is off. }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+  /auth/reauth:
+    post:
+      operationId: reauthenticate
+      tags: [auth]
+      x-scope: session
+      parameters: [{ $ref: "#/components/parameters/Csrf" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [password]
+              properties:
+                password: { type: string, maxLength: 1024 }
+                code: { type: string, maxLength: 32, description: Needed when two-factor is on. }
+      responses:
+        "204": { description: Sensitive actions are allowed for 10 minutes. }
+        "401": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+  /auth/me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      x-scope: session
+      responses:
+        "200":
+          description: The signed-in user.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "401": { $ref: "#/components/responses/Problem" }
+  /auth/password:
+    post:
+      operationId: changePassword
+      tags: [auth]
+      x-scope: session
+      parameters: [{ $ref: "#/components/parameters/Csrf" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword: { type: string, maxLength: 1024 }
+                newPassword: { type: string, minLength: 12, maxLength: 1024 }
+      responses:
+        "204": { description: Changed. All other sessions have ended. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+  /auth/sessions:
+    get:
+      operationId: listSessions
+      tags: [auth]
+      x-scope: session
+      responses:
+        "200":
+          description: The user's own sessions.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Session" } }
+        "401": { $ref: "#/components/responses/Problem" }
+  /auth/sessions/{sessionId}:
+    delete:
+      operationId: endSession
+      tags: [auth]
+      x-scope: session
+      parameters:
+        - { name: sessionId, in: path, required: true, schema: { type: string } }
+        - $ref: "#/components/parameters/Csrf"
+      responses:
+        "204": { description: Ended. }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /servers:
+    get:
+      operationId: listServers
+      tags: [servers]
+      x-scope: server.view
+      description: Returns only the servers the user can see.
+      responses:
+        "200":
+          description: Servers, oldest first.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/ServerSummary" } }
+        "401": { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createServer
+      tags: [servers]
+      x-scope: servers.create
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateServer" }
+      responses:
+        "202":
+          description: Created. The game is being installed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerSummary" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    get:
+      operationId: getServer
+      tags: [servers]
+      x-scope: server.view
+      responses:
+        "200":
+          description: The server.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerSummary" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteServer
+      tags: [servers]
+      x-scope: server.delete
+      x-recent-sign-in: true
+      parameters: [{ $ref: "#/components/parameters/Csrf" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [confirmName]
+              properties:
+                confirmName: { type: string }
+                deleteFiles: { type: boolean, default: false, description: Also delete the world and game files. }
+      responses:
+        "204": { description: Deleted. Files are kept unless deleteFiles was true. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/actions/start:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    post:
+      operationId: startServer
+      tags: [servers]
+      x-scope: server.start
+      parameters: &actionParameters
+        - $ref: "#/components/parameters/Csrf"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses: &actionResponses
+        "202":
+          description: Accepted.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Operation" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/actions/stop:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    post:
+      operationId: stopServer
+      tags: [servers]
+      x-scope: server.stop
+      parameters: *actionParameters
+      responses: *actionResponses
+  /servers/{serverId}/actions/restart:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    post:
+      operationId: restartServer
+      tags: [servers]
+      x-scope: [server.start, server.stop]
+      parameters: *actionParameters
+      responses: *actionResponses
+  /servers/{serverId}/actions/kill:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    post:
+      operationId: killServer
+      tags: [servers]
+      x-scope: server.kill
+      parameters: *actionParameters
+      responses: *actionResponses
+
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: __Host-cato }
+  parameters:
+    ServerId:
+      name: serverId
+      in: path
+      required: true
+      schema: { type: string, pattern: "^[a-z0-9]{12}$" }
+    Csrf:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      schema: { type: string }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema: { type: string, maxLength: 64 }
+  responses:
+    Problem:
+      description: The request failed. Decide on `code`, not on the wording.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+  schemas:
+    Problem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code, requestId]
+      properties:
+        type: { type: string }
+        title: { type: string, description: Plain sentence that can be shown to the user. }
+        status: { type: integer, minimum: 400, maximum: 599 }
+        code: { type: string, pattern: "^[A-Z][A-Z0-9_]*$" }
+        requestId: { type: string, minLength: 1 }
+        fieldErrors:
+          type: object
+          additionalProperties: { type: string }
+    LoginResult:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [status, me]
+          properties:
+            status: { const: SIGNED_IN }
+            me: { $ref: "#/components/schemas/Me" }
+        - type: object
+          additionalProperties: false
+          required: [status, challenge]
+          properties:
+            status: { const: CODE_REQUIRED }
+            challenge: { type: string }
+    Me:
+      type: object
+      additionalProperties: false
+      required: [id, username, twoFactorEnabled, csrfToken, grants]
+      properties:
+        id: { type: string }
+        username: { type: string }
+        twoFactorEnabled: { type: boolean }
+        csrfToken: { type: string }
+        grants: { type: array, items: { $ref: "#/components/schemas/Grant" } }
+    Grant:
+      type: object
+      additionalProperties: false
+      required: [scope]
+      properties:
+        scope: { type: string }
+        serverId: { type: string, description: Absent for a global grant. }
+    Session:
+      type: object
+      additionalProperties: false
+      required: [id, current, createdAt, lastSeenAt]
+      properties:
+        id: { type: string }
+        current: { type: boolean }
+        createdAt: { $ref: "#/components/schemas/EpochMillis" }
+        lastSeenAt: { $ref: "#/components/schemas/EpochMillis" }
+        ip: { type: string }
+        userAgent: { type: string }
+    EpochMillis: { type: integer, format: int64, minimum: 0 }
+    ServerState:
+      type: string
+      enum: [NOT_INSTALLED, INSTALLING, STOPPED, STARTING, RUNNING, STOPPING, BACKOFF, CRASHED, UNKNOWN]
+    ServerSummary:
+      type: object
+      additionalProperties: false
+      required: [id, name, state, createdAt]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        state: { $ref: "#/components/schemas/ServerState" }
+        createdAt: { $ref: "#/components/schemas/EpochMillis" }
+    CreateServer:
+      type: object
+      additionalProperties: false
+      required: [name, world, password, port, runner]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64 }
+        world: { type: string, minLength: 1, maxLength: 32 }
+        password: { type: string, minLength: 5, maxLength: 64, writeOnly: true }
+        port: { type: integer, minimum: 1024, maximum: 65534, description: The next port is used too. }
+        runner: { type: string, enum: [VANILLA, BEPINEX] }
+    Operation:
+      type: object
+      additionalProperties: false
+      required: [id, kind, state, startedAt]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [INSTALL, START, STOP, RESTART, KILL] }
+        state: { type: string, enum: [ACTIVE, SUCCEEDED, FAILED, NEEDS_ATTENTION] }
+        phase: { type: string }
+        startedAt: { $ref: "#/components/schemas/EpochMillis" }
+        finishedAt: { $ref: "#/components/schemas/EpochMillis" }
