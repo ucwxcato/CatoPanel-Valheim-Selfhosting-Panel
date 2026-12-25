@@ -115,7 +115,7 @@ Exposed 1.x lives under `org.jetbrains.exposed.v1.*`. Pre-1.0 examples with `org
 
 ### Layout
 
-Warm, dark and dense. A left rail lists servers with status dots. The server view has a sticky header with status, badges and lifecycle buttons.
+Warm, dark and dense. A left rail lists servers with status dots. The server view has a sticky header with status, badges and lifecycle buttons. Header, tabs, content, save bar and console share one column, up to 1120 px wide, centred in the space beside the rail.
 
 | Tab | Content | Required scope |
 |---|---|---|
