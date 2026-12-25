@@ -1158,7 +1158,7 @@ panel.example.com {
 
 ## 14. Milestones
 
-Work in order. One milestone per Claude Code session or branch. **Do not tick a box without the evidence it names**, and store captures under `contracts/fixtures/` or `DOCS/evidence/`.
+Work in order. One milestone per Claude Code session, committed straight to `main`. **Do not tick a box without the evidence it names**, and store captures under `contracts/fixtures/` or `DOCS/evidence/`.
 
 **Working rules for Claude Code**
 

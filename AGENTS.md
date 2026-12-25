@@ -108,4 +108,4 @@ Use `gradlew.bat` on Windows. Milestone-specific commands are in DEVPLAN section
 2. Tick a plan checkbox only with evidence. Store captures in `contracts/fixtures/` or `DOCS/evidence/`, with secrets masked.
 3. Update the plan in the same change if you learned something that contradicts it.
 4. Report what you ran, what failed and what you did not test.
-5. Commit or push only when the owner asks. Never commit secrets, databases, worlds or game files.
+5. Commit or push only when the owner asks. Commit straight to `main`; do not create branches. Never commit secrets, databases, worlds or game files.
