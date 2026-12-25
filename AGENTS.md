@@ -32,7 +32,7 @@ CatoPanel is a self-hosted control panel for Valheim dedicated servers on one Li
 |---|---|
 | `contracts/` | `openapi.yaml` (API source of truth) and test fixtures |
 | `core/` | Pure Kotlin logic. No Ktor, database, file or process access |
-| `host/` | Linux adapters: systemd, SteamCMD, files, logs, stats, Thunderstore |
+| `host/` | Linux adapters: systemd, SteamCMD, files, SFTP, logs, stats, Thunderstore |
 | `daemon/` | Ktor app, auth, routes, services, database, migrations |
 | `ctl/` | Admin command line |
 | `frontend/` | React app |
@@ -67,6 +67,7 @@ Use `gradlew.bat` on Windows. Milestone-specific commands are in DEVPLAN section
 
 **Files**
 - Every read or write in a server directory goes through `SafeRoot`. Assume a mod can plant symlinks.
+- The file browser and SFTP share `FilePolicy`. Never add a rule to only one of them.
 - Write to a temp file, sync, then rename. Check the expected hash first.
 - Inspect a whole archive before extracting any of it.
 - Preserve comments, order, unknown lines and line endings in lists and configs.
@@ -76,7 +77,8 @@ Use `gradlew.bat` on Windows. Milestone-specific commands are in DEVPLAN section
 - Every route declares its scope; an undeclared route must fail the build.
 - Nobody can grant a scope they do not hold. The last admin cannot be removed.
 - `server.mods.manage` means code execution. Never let another scope allow the same thing.
-- No session exists until two-factor succeeds.
+- Two-factor is optional. If an account has it on, no session exists until the code is accepted.
+- SFTP accepts only its own generated password, never the account password.
 
 **Data**
 - Flyway changes the schema; Exposed never does. Never edit a migration that has been released.

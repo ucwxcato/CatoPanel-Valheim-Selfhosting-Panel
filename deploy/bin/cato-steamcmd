@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Root-owned, 0755. Runs one SteamCMD update at a time across the host.
+set -euo pipefail
+id=${1:-}
+[[ $id =~ ^[a-z0-9]{12}$ ]] || exit 64
+exec 8>> "/srv/catopanel/servers/$id/.lock"
+flock --exclusive --nonblock 8 || exit 75
+exec 9> /var/lib/cato-steam/.update.lock
+flock 9
+/var/lib/cato-steam/steamcmd/steamcmd.sh \
+  +force_install_dir "/srv/catopanel/servers/$id/game" \
+  +login anonymous +app_update 896660 validate +quit 8>&- 9>&-

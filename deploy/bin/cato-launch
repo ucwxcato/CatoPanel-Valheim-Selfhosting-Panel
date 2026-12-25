@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# deploy/bin/cato-launch (root-owned, 0755)
+set -euo pipefail
+id=${1:-}
+[[ $id =~ ^[a-z0-9]{12}$ ]] || exit 64
+# The game inherits this shared lock, so SteamCMD cannot update a running server.
+exec 8>> "/srv/catopanel/servers/$id/.lock"
+flock --shared --nonblock 8 || exit 75
+envs=(); argv=()
+while IFS= read -r -d '' record; do
+  case $record in
+    E:*) envs+=("${record#E:}") ;;
+    A:*) argv+=("${record#A:}") ;;
+    *) exit 65 ;;
+  esac
+done < "/srv/catopanel/launch/$id.launch"
+[[ ${argv[0]:-} == ./valheim_server.x86_64 ]] || exit 65
+exec env "${envs[@]}" "${argv[@]}"

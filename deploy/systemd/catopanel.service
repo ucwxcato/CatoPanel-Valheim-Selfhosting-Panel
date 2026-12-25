@@ -1,0 +1,24 @@
+[Unit]
+Description=CatoPanel daemon
+After=network.target
+
+[Service]
+Type=exec
+User=catopanel
+Group=catopanel
+SupplementaryGroups=valheim
+UMask=0007
+ExecStart=/usr/lib/catopanel/daemon/bin/daemon --config /etc/catopanel/catopanel.yaml
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictSUIDSGID=yes
+ReadWritePaths=/var/lib/catopanel /srv/catopanel /var/log/catopanel
+
+[Install]
+WantedBy=multi-user.target

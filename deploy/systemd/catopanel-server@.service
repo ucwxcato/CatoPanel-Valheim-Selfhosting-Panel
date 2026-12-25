@@ -1,0 +1,43 @@
+[Unit]
+Description=Valheim server %i (CatoPanel)
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=3600
+StartLimitBurst=6
+
+[Service]
+Type=exec
+User=valheim
+Group=valheim
+UMask=0007
+WorkingDirectory=/srv/catopanel/servers/%i/game
+Environment=HOME=/srv/catopanel/servers/%i/home
+ExecStart=/usr/lib/catopanel/cato-launch %i
+StandardOutput=append:/var/log/catopanel/servers/%i/console.log
+StandardError=inherit
+
+KillSignal=SIGINT
+KillMode=mixed
+TimeoutStopSec=150
+SendSIGKILL=yes
+
+Restart=on-failure
+RestartSec=10
+RestartSteps=5
+RestartMaxDelaySec=300
+RestartPreventExitStatus=64 65 75
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+TemporaryFileSystem=/srv/catopanel/servers:ro
+BindPaths=/srv/catopanel/servers/%i
+InaccessiblePaths=-/var/lib/catopanel -/etc/catopanel
+# Do not add MemoryDenyWriteExecute: Mono's JIT needs W+X memory.

@@ -1,0 +1,26 @@
+[Unit]
+Description=SteamCMD install for Valheim server %i (CatoPanel)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=valheim
+Group=valheim
+UMask=0007
+Environment=HOME=/var/lib/cato-steam
+ExecStart=/usr/lib/catopanel/cato-steamcmd %i
+StandardOutput=append:/var/log/catopanel/servers/%i/steamcmd.log
+StandardError=inherit
+TimeoutStartSec=3600
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictSUIDSGID=yes
+TemporaryFileSystem=/srv/catopanel/servers:ro
+BindPaths=/srv/catopanel/servers/%i
+ReadWritePaths=/var/lib/cato-steam
+InaccessiblePaths=-/var/lib/catopanel -/etc/catopanel

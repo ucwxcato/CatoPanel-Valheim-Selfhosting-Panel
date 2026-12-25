@@ -1,0 +1,56 @@
+5.47 (1651298612 / 2187879577)
+[0m Update state (0x0) unknown, progress: 0.00 (0 / 0)
+[0mSuccess! App '896660' fully installed.
+[0mUnloading Steam API...[0mOK
+[0msteamcmd.sh[9694]: Starting  /var/lib/cato-steam/steamcmd/linux32/steamcmd
+WARNING: setlocale('en_US.UTF-8') failed, using locale: 'C'. International characters may not work.
+Redirecting stderr to '/var/lib/cato-steam/Steam/logs/stderr.txt'
+Logging directory: '/var/lib/cato-steam/Steam/logs'
+[  0%] Checking for available updates...
+[----] Verifying installation...
+Steam Console Client (c) Valve Corporation - version 1797911874
+-- type 'quit' to exit --
+Loading Steam API...[0mCCompatManager::UpdateInvalidPlatformTracking: ignoring k_nAppIdAll, use YldRebuildInvalidPlatformTracking instead
+OK
+[0m
+Connecting anonymously to Steam Public...[0mOK
+[0mWaiting for client config...[0msteamcmd.sh[450]: Starting  /var/lib/cato-steam/steamcmd/linux32/steamcmd
+WARNING: setlocale('en_US.UTF-8') failed, using locale: 'C'. International characters may not work.
+Redirecting stderr to '/var/lib/cato-steam/Steam/logs/stderr.txt'
+Logging directory: '/var/lib/cato-steam/Steam/logs'
+[  0%] Checking for available updates...
+[----] Verifying installation...
+Steam Console Client (c) Valve Corporation - version 1797911874
+-- type 'quit' to exit --
+Loading Steam API...[0mCCompatManager::UpdateInvalidPlatformTracking: ignoring k_nAppIdAll, use YldRebuildInvalidPlatformTracking instead
+OK
+[0m
+Connecting anonymously to Steam Public...[0mOK
+[0mWaiting for client config...[0mOK
+[0mWaiting for user info...[0mOK
+[0m Update state (0x5) verifying install, progress: 30.93 (676622369 / 2187879577)
+[0m Update state (0x5) verifying install, progress: 64.53 (1411733942 / 2187879577)
+[0m Update state (0x5) verifying install, progress: 98.00 (2144017929 / 2187879577)
+[0m Update state (0x0) unknown, progress: 0.00 (0 / 0)
+[0mSuccess! App '896660' fully installed.
+[0mUnloading Steam API...[0mOK
+[0msteamcmd.sh[751]: Starting  /var/lib/cato-steam/steamcmd/linux32/steamcmd
+WARNING: setlocale('en_US.UTF-8') failed, using locale: 'C'. International characters may not work.
+Redirecting stderr to '/var/lib/cato-steam/Steam/logs/stderr.txt'
+Logging directory: '/var/lib/cato-steam/Steam/logs'
+[  0%] Checking for available updates...
+[----] Verifying installation...
+Steam Console Client (c) Valve Corporation - version 1797911874
+-- type 'quit' to exit --
+Loading Steam API...[0mCCompatManager::UpdateInvalidPlatformTracking: ignoring k_nAppIdAll, use YldRebuildInvalidPlatformTracking instead
+OK
+[0m
+Connecting anonymously to Steam Public...[0mOK
+[0mWaiting for client config...[0mOK
+[0mWaiting for user info...[0mOK
+[0m Update state (0x5) verifying install, progress: 42.43 (928209723 / 2187879577)
+[0m Update state (0x5) verifying install, progress: 77.85 (1703199114 / 2187879577)
+[0m Update state (0x0) unknown, progress: 0.00 (0 / 0)
+[0mSuccess! App '896660' fully installed.
+[0mUnloading Steam API...[0mOK
+[0m
