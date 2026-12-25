@@ -220,9 +220,9 @@ IPv4, returning <IP>:2490
 12/24/2026 23:12:01: New session server "CatoTest" that has join code , now 0 player(s)
 12/24/2026 23:12:01: Register PlayFab server "CatoTest" with IP <IP>:2490
 12/24/2026 23:12:01: Server 'CatoTest' begin PlayFab create and join network for server 
-12/24/2026 23:12:04: Joined PlayFab Party network with ID "2d613c11-90c8-4e72-b590-34bcf33523f8|AwB5FjFelQWxpO5Kd4dnJYcTaqMgD1dlc3RFdXJvcGUAAAAAAAAAAAAAMXlhtFmwm2+5xoip1gMQZO0ZPAJr9HsbOYa1hNGP3Va8FU9kbnMtaXIwLTgxZTUtNjMyNTVlNDItZjYyMi00NTBkLTlhM2UtNGNmN2ZiZjZjY2JmLndlc3RldXJvcGUuY2xvdWRhcHAuYXp1cmUuY29t"
+12/24/2026 23:12:04: Joined PlayFab Party network with ID "00000000-0000-0000-0000-000000000000|SAMPLE"
 This is the serverIP used to register the server: <IP>:2490
-12/24/2026 23:12:04: Created PlayFab lobby with ID "422e8816-e303-4aab-baeb-db36c56678aa.r-20260323", ConnectionString "cv2:422e8816-e303-4aab-baeb-db36c56678aa.r-20260323|451107|kv1:6avlvyoTG2D9rcV3iIS+DwXSuobd7bnUKzpyqeNv84g=" and owned by "<ID>"
+12/24/2026 23:12:04: Created PlayFab lobby with ID "00000000-0000-0000-0000-000000000000|SAMPLE.r-20260323", ConnectionString "cv2:00000000-0000-0000-0000-000000000000|SAMPLE.r-20260323|451107|kv1:SAMPLEKEY=" and owned by "<ID>"
 12/24/2026 23:12:04: Session "CatoTest" registered with join code 123456
 12/24/2026 23:12:05: Session "CatoTest" with join code 123456 and IP <IP>:2490 is active with 0 player(s)
 12/24/2026 23:12:32: Game - OnApplicationQuit
@@ -243,7 +243,7 @@ This is the serverIP used to register the server: <IP>:2490
 Unloading 0 Unused Serialized files (Serialized files now loaded: 22)
 12/24/2026 23:12:32: Sending disconnect msg
 ZPlayFabMatchmaking::UnregisterServer - unregistering server now. State: Active
-12/24/2026 23:12:32: Unregister PlayFab server "CatoTest" and leaving network "2d613c11-90c8-4e72-b590-34bcf33523f8|AwB5FjFelQWxpO5Kd4dnJYcTaqMgD1dlc3RFdXJvcGUAAAAAAAAAAAAAMXlhtFmwm2+5xoip1gMQZO0ZPAJr9HsbOYa1hNGP3Va8FU9kbnMtaXIwLTgxZTUtNjMyNTVlNDItZjYyMi00NTBkLTlhM2UtNGNmN2ZiZjZjY2JmLndlc3RldXJvcGUuY2xvdWRhcHAuYXp1cmUuY29t"
+12/24/2026 23:12:32: Unregister PlayFab server "CatoTest" and leaving network "00000000-0000-0000-0000-000000000000|SAMPLE"
 ZPlayFabSocket::Dispose. State: LISTEN
 ZPlayFabSocket::Dispose. leave lobby. LobbyId: 
 ZPlayFabSocket::Dispose. State: CLOSED

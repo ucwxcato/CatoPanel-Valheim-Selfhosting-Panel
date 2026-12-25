@@ -1,6 +1,6 @@
 # CatoPanel: Development Plan
 
-> **Status:** Planned. No source exists yet. M0 is mostly done: results are in [evidence/m0/RESULTS.md](evidence/m0/RESULTS.md). It still needs one session with a real player.
+> **Status:** Planned. No source exists yet. M0 is done: results are in [evidence/m0/RESULTS.md](evidence/m0/RESULTS.md).
 >
 > **Purpose:** Let an owner and their invited sub-admins run modded or vanilla Valheim dedicated servers on one Linux host, without hand-editing launch commands.
 >
@@ -572,6 +572,9 @@ PufferPanel samples each server every 5 s and draws live CPU and memory graphs o
 
 - Player counts are parsed from logs and labelled **estimated**. An unrecognised log format shows "unavailable", not zero.
 - Parsers for join code, version and players use fixtures captured in M0, never patterns written from memory.
+- `Got character ZDOID from <name> : <session>:<n>` means joined or respawned; `0:0` means died. A new session number is a new connection.
+- Join lines carry a name and leave lines carry an ID. Pair them in order of connection; when several people connect at once and the pairing is unclear, show the count without names rather than guess. Test this with fake logs of overlapping joins.
+- Deaths are logged only around the respawn, so do not show them as live.
 
 ---
 
@@ -586,17 +589,18 @@ PufferPanel samples each server every 5 s and draws live CPU and memory graphs o
 | `Steam_` + 17-digit SteamID64 | Accept |
 | `Xbox_` + digits | Accept |
 | `V_` + ID | Accept. Seen in use on a live 1.0 server, so it is the common case |
-| Bare 17-digit number | Offer to convert to `Steam_…`; do not convert silently |
+| Bare 17-digit number | Accept as Steam. The game writes this form itself on an in-game ban without crossplay. When a person types it, offer `Steam_…`; never rewrite existing lines silently |
 | Known prefix with wrong case | Error with a suggested fix |
 | Other `Prefix_value` | Warn, allow. PlayStation and Switch formats are unconfirmed |
-| Duplicate | Warn and collapse in the structured editor |
+| Text that is not an ID, such as a name | Warn: "This doesn't block anyone." The game writes whatever was typed when `ban` finds no matching name |
+| Duplicate | Treat bare and `Steam_` forms of one number as the same player. Removing a player removes both. Warn and collapse in the structured editor |
 
 - Lines starting with `//` are comments; the game writes one as a header.
 - Preserve comments, blank lines, unknown lines, order and line endings. A one-row edit must be a one-line diff.
 - **Permitted list guard:** adding the first entry locks out everyone else. Require a confirmation that says so.
 - Warn when the same ID is both admin and banned.
 - The game can write these files too, for example on an in-game ban. All saves use the hash the editor loaded; a mismatch returns `409` with a three-way view.
-- From the game's code: it re-reads a list within about 10 s of use if the file's modified time is newer. No restart needed; confirm with a player before promising it in the UI.
+- From the game's code: it re-reads a list within about 10 s of use if the file's modified time is newer. No restart needed. Confirmed with a player for admins and bans on 2026-12-25.
 - Make sure every save gives a newer modified time. Trim entries, because the game compares them exactly.
 - When the game saves a list it moves comments to the top and drops blank lines. Do not treat that as a conflict if the entries match.
 
@@ -1210,16 +1214,16 @@ Runs in `cato-test`. Throwaway scripts only.
 
 - [x] Install app 896660 with SteamCMD; capture success and failure output.
 - [x] Capture vanilla, crossplay and BepInEx logs for start, ready, save and stop.
-- [ ] Capture join, leave and death lines with a real player. Redact IDs and IPs.
+- [x] Capture join, leave and death lines with a real player. Redact IDs and IPs.
 - [x] Measure the delay from game output to `console.log`, vanilla and BepInEx. No PTY relay needed.
 - [x] Compare cgroup CPU and memory with `top`.
 - [x] Install `cato-test` and record its versions.
 - [x] Time SIGINT shutdown and confirm the save; compare SIGTERM. Small worlds only.
 - [x] Test world rules, presets, `-resetmodifiers` and undocumented keys. Record what persists.
-- [ ] Confirm with a player: live list changes, in-game ban writes, and `V_` or `Xbox_` IDs where possible.
+- [x] Confirm with a player: live list changes and in-game ban writes. Only Steam IDs were available; `V_` and `Xbox_` were not seen in this session.
 - [x] Prove the units: sandbox with Mono and BepInEx, polkit allow and deny, group inheritance, backoff, start limit, locks.
 - [x] Update this plan with the results.
-- [ ] **Accept:** no *unknown* item that affects M2 or M4 remains unresolved. M2 is clear to start; M4's player parser waits for the join logs.
+- [x] **Accept:** no *unknown* item that affects M2 or M4 remains unresolved.
 
 ### M1: Skeleton and contracts
 
@@ -1382,8 +1386,7 @@ ssh cato-host 'ss -lunp | grep valheim_server'                                  
 
 | Item | Default until resolved | Resolved by |
 |---|---|---|
-| List reload without restart, seen in play | Say "usually applies within seconds" | M0 player session |
-| PlayStation and Switch ID formats | Warn, allow | M0 player session or a player's log |
+| PlayStation and Switch ID formats | Warn, allow | A console player's log |
 | Stop timeout on large worlds | 150 s | Real worlds, at M9 |
 | Password optional for private servers | Required | Owner, after v1 |
 | Separate UID per server | Shared `valheim` user | Owner, if servers have mutually untrusted admins |

@@ -1,0 +1,418 @@
+[UnityMemory] Configuration Parameters - Can be set up in boot.config
+    "memorysetup-bucket-allocator-granularity=16"
+    "memorysetup-bucket-allocator-bucket-count=8"
+    "memorysetup-bucket-allocator-block-size=4194304"
+    "memorysetup-bucket-allocator-block-count=1"
+    "memorysetup-main-allocator-block-size=16777216"
+    "memorysetup-thread-allocator-block-size=16777216"
+    "memorysetup-gfx-main-allocator-block-size=16777216"
+    "memorysetup-gfx-thread-allocator-block-size=16777216"
+    "memorysetup-cache-allocator-block-size=4194304"
+    "memorysetup-typetree-allocator-block-size=2097152"
+    "memorysetup-profiler-bucket-allocator-granularity=16"
+    "memorysetup-profiler-bucket-allocator-bucket-count=8"
+    "memorysetup-profiler-bucket-allocator-block-size=4194304"
+    "memorysetup-profiler-bucket-allocator-block-count=1"
+    "memorysetup-profiler-allocator-block-size=16777216"
+    "memorysetup-profiler-editor-allocator-block-size=1048576"
+    "memorysetup-temp-allocator-size-main=4194304"
+    "memorysetup-job-temp-allocator-block-size=2097152"
+    "memorysetup-job-temp-allocator-block-size-background=1048576"
+    "memorysetup-job-temp-allocator-reduction-small-platforms=262144"
+    "memorysetup-allocator-temp-initial-block-size-main=262144"
+    "memorysetup-allocator-temp-initial-block-size-worker=262144"
+    "memorysetup-temp-allocator-size-background-worker=32768"
+    "memorysetup-temp-allocator-size-job-worker=262144"
+    "memorysetup-temp-allocator-size-preload-manager=262144"
+    "memorysetup-remapper-allocator-initial-capacity=32768"
+    "memorysetup-temp-allocator-size-nav-mesh-worker=65536"
+    "memorysetup-temp-allocator-size-audio-worker=65536"
+    "memorysetup-temp-allocator-size-cloud-worker=32768"
+    "memorysetup-temp-allocator-size-gfx=262144"
+Mono path[0] = '/srv/catopanel/servers/abc123def456/game/valheim_server_Data/Managed'
+Mono config path = '/srv/catopanel/servers/abc123def456/game/valheim_server_Data/MonoBleedingEdge/etc'
+Input System module state changed to: Initialized.
+[Physics::Module] Initialized fallback backend.
+[Physics::Module] Id: 0xdecafbad
+Initialize engine version: 6000.0.85f2 (b028303d8e7d)
+[Subsystems] Discovering subsystems at path /srv/catopanel/servers/abc123def456/game/valheim_server_Data/UnitySubsystems
+Forcing GfxDevice: Null
+GfxDevice: creating device client; kGfxThreadingModeNonThreaded
+NullGfxDevice:
+    Version:  NULL 1.0 [1.0]
+    Renderer: Null Device
+    Vendor:   Unity Technologies
+Begin MonoManager ReloadAssembly
+- Loaded All Assemblies, in  0.198 seconds
+- Finished resetting the current domain, in  0.002 seconds
+[Physics::Module] Selected backend.
+[Physics::Module] Name: PhysX
+[Physics::Module] Id: 0xf2b8ea05
+[Physics::Module] SDK Version: 4.1.2
+[Physics::Module] Integration Version: 1.0.0
+[Physics::Module] Threading Mode: Multi-Threaded
+UnloadTime: 0.539766 ms
+12/25/2026 18:46:11: Set background loading budget to Low
+12/25/2026 18:46:11: Loading first scene!
+12/25/2026 18:46:11: Preferences initialized! Activating first scene!
+Unloading 4 Unused Serialized files (Serialized files now loaded: 7)
+UnloadTime: 0.103379 ms
+Shader 'Custom/Heightmap': fallback shader 'Diffuse' not found
+Shader 'Custom/Water': fallback shader 'Diffuse' not found
+12/25/2026 18:46:11: Loading: Starting to load scene: start.unity (169d7618616154c03be07e9ad3af5893)
+12/25/2026 18:46:11: Set background loading budget to Normal
+12/25/2026 18:46:12: Loaded localization file #0 - 'localization' language: 'English'
+12/25/2026 18:46:12: Loaded localization file #1 - 'localization_extra' language: 'English'
+12/25/2026 18:46:12: Loaded localization file #2 - 'heightmap_message' language: 'English'
+12/25/2026 18:46:12: Loaded localization file #3 - 'localization_witch' language: 'English'
+12/25/2026 18:46:12: Loaded localization file #4 - 'localization_ashlands' language: 'English'
+12/25/2026 18:46:12: Loaded localization file #5 - 'localization_deepnorth' language: 'English'
+12/25/2026 18:46:12: Loaded localization file #6 - 'localization_captions' language: 'English'
+12/25/2026 18:46:12: Loaded localization file #7 - 'localization_warriortitles' language: 'English'
+12/25/2026 18:46:12: Loaded localization file #8 - 'localization_combatupdate' language: 'English'
+12/25/2026 18:46:12: Loaded localization file #9 - 'localization_ps' language: 'English'
+12/25/2026 18:46:12: Loaded localization file #10 - 'localization_celebrationupdate' language: 'English'
+12/25/2026 18:46:12: Loaded localization file #11 - 'localization_xbox' language: 'English'
+12/25/2026 18:46:12: Loaded localization file #12 - 'localization_switch' language: 'English'
+Unloading 26 unused Assets to reduce memory usage. Loaded Objects now: 3223.
+Total: 4.240707 ms (FindLiveObjects: 0.148879 ms CreateObjectMapping: 0.061789 ms MarkObjects: 3.978639 ms  DeleteObjects: 0.051070 ms)
+
+The referenced script on this Behaviour (Game Object '<null>') is missing!
+The referenced script on this Behaviour (Game Object '') is missing!
+AsyncResourceUpload failed.
+AsyncResourceUpload failed.
+The referenced script on this Behaviour (Game Object '') is missing!
+12/25/2026 18:46:16: Set background loading budget to High
+12/25/2026 18:46:16: GPU Device: 0000:0000 (Unknown)
+The referenced script on this Behaviour (Game Object '') is missing!
+The referenced script on this Behaviour (Game Object '<null>') is missing!
+The referenced script on this Behaviour (Game Object '<null>') is missing!
+Unloading 2 Unused Serialized files (Serialized files now loaded: 19)
+12/25/2026 18:46:18: Loading: Done, Total time: -6.616157
+12/25/2026 18:46:30: Set background loading budget to Low
+UnloadTime: 8.858751 ms
+HDR Render Texture not supported, disabling HDR on reflection probe.
+This custom render path shader needs to have at least 1 passes.
+Could not find material Hidden/VideoDecode. Make sure the Video shaders are included in your build, in the Built-in Shader Settings section of the Graphics Settings.
+Could not find video decode shader pass YCbCr_To_RGB1 in shader <not found>
+Could not find video decode shader pass YCbCrA_To_RGBAFull in shader <not found>
+Could not find video decode shader pass YCbCrA_To_RGBA in shader <not found>
+Could not find video decode shader pass Flip_RGBA_To_RGBA in shader <not found>
+Could not find video decode shader pass Flip_RGBASplit_To_RGBA in shader <not found>
+This custom render path shader needs to have at least 1 passes.
+Could not find material Hidden/VideoComposite. Make sure the Video shaders are included in your build, in the Built-in Shader Settings section of the Graphics Settings.
+Could not find video decode shader pass Default in shader <not found>
+12/25/2026 18:46:30: Missing audio clip in music respawn
+OnGUI function detected on MonoBehaviour, but not called, because IMGUI module is stripped.
+12/25/2026 18:46:31: Setting -savedir to: /srv/catopanel/servers/abc123def456/save
+12/25/2026 18:46:31: Get create world PlayTest
+12/25/2026 18:46:31: SaveSystem.Reload for World is done [48ms]
+12/25/2026 18:46:31:  creating
+12/25/2026 18:46:31: Using environment steamid 892970
+12/25/2026 18:46:31: Using steam APPID:892970
+[S_API] SteamAPI_Init(): Loaded local 'steamclient.so' OK.
+Setting breakpad minidump AppID = 892970
+SteamInternal_SetMinidumpSteamID:  Caching Steam ID:  76561190000000001 [API loaded no]
+[S_API FAIL] Tried to access Steam interface SteamNetworkingUtils004 before SteamAPI_Init succeeded.
+12/25/2026 18:46:31: Server ID 90071992547409920
+12/25/2026 18:46:31: Authentication:k_ESteamNetworkingAvailability_Waiting
+12/25/2026 18:46:31: Steam game server initialized
+12/25/2026 18:46:31: Valheim version: l-1.0.32 (network version 42)
+12/25/2026 18:46:31: Worldgenerator version setup:2
+12/25/2026 18:46:31: Console: Valheim l-1.0.32 (network version 42)
+12/25/2026 18:46:31: Console: 
+12/25/2026 18:46:31: Console: type "help" - for commands
+12/25/2026 18:46:31: Console: 
+12/25/2026 18:46:31: Render threading mode:SingleThreaded
+OnGUI function detected on MonoBehaviour, but not called, because IMGUI module is stripped.
+[AmplifyOcclusion] System does not support CopyTexture. CacheAware will be disabled.
+12/25/2026 18:46:31: Builder started
+12/25/2026 18:46:31: SaveSystem.Reload for Character is done [0ms]
+12/25/2026 18:46:31: SaveSystem.Reload for World is done [3ms]
+12/25/2026 18:46:31: Failed to play intro cinematic
+12/25/2026 18:46:31: Sending PlayFab login request (attempt 1)
+12/25/2026 18:46:31: Login postponed until ID has been set.
+The shader Hidden/Dof/DepthOfFieldHdr (UnityEngine.Shader) on effect Main Camera (UnityStandardAssets.ImageEffects.DepthOfField) is not supported on this platform!
+The image effect Main Camera (UnityStandardAssets.ImageEffects.DepthOfField) has been disabled as it's not supported on the current platform.
+The shader Hidden/SunShaftsComposite (UnityEngine.Shader) on effect Main Camera (UnityStandardAssets.ImageEffects.SunShafts) is not supported on this platform!
+The shader Hidden/SimpleClear (UnityEngine.Shader) on effect Main Camera (UnityStandardAssets.ImageEffects.SunShafts) is not supported on this platform!
+The image effect Main Camera (UnityStandardAssets.ImageEffects.SunShafts) has been disabled as it's not supported on the current platform.
+12/25/2026 18:46:31: Starting music menu
+Unloading 106004 unused Assets to reduce memory usage. Loaded Objects now: 276994.
+Total: 197.657564 ms (FindLiveObjects: 32.612215 ms CreateObjectMapping: 56.407478 ms MarkObjects: 76.087765 ms  DeleteObjects: 32.549516 ms)
+
+The referenced script on this Behaviour (Game Object '<null>') is missing!
+The referenced script on this Behaviour (Game Object '<null>') is missing!
+The referenced script on this Behaviour (Game Object '<null>') is missing!
+The referenced script on this Behaviour (Game Object '<null>') is missing!
+The referenced script on this Behaviour (Game Object '<null>') is missing!
+The referenced script on this Behaviour (Game Object '<null>') is missing!
+The referenced script on this Behaviour (Game Object '<null>') is missing!
+Unloading 3 Unused Serialized files (Serialized files now loaded: 22)
+UnloadTime: 15.366719 ms
+HDR Render Texture not supported, disabling HDR on reflection probe.
+HDR Render Texture not supported, disabling HDR on reflection probe.
+12/25/2026 18:46:32: Audioman already exist, destroying self
+OnGUI function detected on MonoBehaviour, but not called, because IMGUI module is stripped.
+12/25/2026 18:46:32: Console: Valheim l-1.0.32 (network version 42)
+12/25/2026 18:46:32: Console: 
+12/25/2026 18:46:32: Console: type "help" - for commands
+12/25/2026 18:46:32: Console: 
+12/25/2026 18:46:32: isModded: False
+12/25/2026 18:46:32: Zonesystem Awake 29155
+12/25/2026 18:46:32: DungeonDB Awake 29155
+12/25/2026 18:46:32: Worldgenerator version setup:2
+OnGUI function detected on MonoBehaviour, but not called, because IMGUI module is stripped.
+12/25/2026 18:46:36: Console: /w [text] - Whisper
+12/25/2026 18:46:36: Console: /s [text] - Shout
+12/25/2026 18:46:36: Console: /die - Kill yourself
+12/25/2026 18:46:36: Console: /resetspawn - Reset spawn point
+12/25/2026 18:46:36: Console: /[emote]
+12/25/2026 18:46:36: Console: Emotes: wave, sit, challenge, cheer, nonono, thumbsup, point, blowkiss, bow, cower, cry, despair, flex, comehere, headbang, kneel, laugh, roar, shrug, dance, relax, toast, rest, vibe, loveyou
+12/25/2026 18:46:36: Console: 
+[AmplifyOcclusion] System does not support CopyTexture. CacheAware will be disabled.
+Unloading 302 unused Assets to reduce memory usage. Loaded Objects now: 277696.
+Total: 161.066827 ms (FindLiveObjects: 22.590140 ms CreateObjectMapping: 25.438421 ms MarkObjects: 112.028454 ms  DeleteObjects: 1.009302 ms)
+
+12/25/2026 18:46:36: Zonesystem Start 29155
+12/25/2026 18:46:36: Added 3 locations, 0 vegetations, 0 environments, 0 biome env-setups, 0 clutter  from main
+12/25/2026 18:46:36: Added 2 locations, 0 vegetations, 2 environments, 0 biome env-setups, 0 clutter  from main
+12/25/2026 18:46:36: Added 27 locations, 25 vegetations, 5 environments, 1 biome env-setups, 3 clutter  from main
+12/25/2026 18:46:36: Added 4 locations, 0 vegetations, 1 environments, 0 biome env-setups, 0 clutter  from main
+12/25/2026 18:46:36: Added 25 locations, 33 vegetations, 8 environments, 2 biome env-setups, 2 clutter  from main
+12/25/2026 18:46:36: Added 25 locations, 35 vegetations, 12 environments, 1 biome env-setups, 2 clutter  from main
+12/25/2026 18:46:36: DungeonDB Start 29155
+12/25/2026 18:46:36: ZRpc timeout set to 30s 
+12/25/2026 18:46:36: Loading: ZNet Start
+12/25/2026 18:46:36: Load world: PlayTest (PlayTest)
+12/25/2026 18:46:36:   missing /srv/catopanel/servers/abc123def456/save/worlds_local/PlayTest.db
+12/25/2026 18:46:42: Setting up generating loading indicator
+The shader Hidden/Dof/DepthOfFieldHdr (UnityEngine.Shader) on effect Main Camera (UnityStandardAssets.ImageEffects.DepthOfField) is not supported on this platform!
+The image effect Main Camera (UnityStandardAssets.ImageEffects.DepthOfField) has been disabled as it's not supported on the current platform.
+The shader Hidden/SunShaftsComposite (UnityEngine.Shader) on effect Main Camera (UnityStandardAssets.ImageEffects.SunShafts) is not supported on this platform!
+The shader Hidden/SimpleClear (UnityEngine.Shader) on effect Main Camera (UnityStandardAssets.ImageEffects.SunShafts) is not supported on this platform!
+The image effect Main Camera (UnityStandardAssets.ImageEffects.SunShafts) has been disabled as it's not supported on the current platform.
+12/25/2026 18:46:42: Game server connected
+[AmplifyOcclusion] GBuffer Normals only available in Camera Deferred Shading mode. Switched to Camera source.
+12/25/2026 18:46:42: Loading: Generating locations
+12/25/2026 18:46:44: Location GoblinCamp2 took more than 0.5 seconds to place, check spawn conditions to improve! (placed 190 out of 190 with 0)
+12/25/2026 18:46:47: Location Crypt4 took more than 0.5 seconds to place, check spawn conditions to improve! (placed 163 out of 200 with 0)
+12/25/2026 18:46:47: Failed to place all Crypt4, placed 163 out of 200 with 0 tries in 00:00:00.9181560
+12/25/2026 18:46:53: Location Mistlands_Excavation2 took more than 0.5 seconds to place, check spawn conditions to improve! (placed 40 out of 40 with 0)
+12/25/2026 18:46:54: Location Mistlands_Giant1 took more than 0.5 seconds to place, check spawn conditions to improve! (placed 216 out of 225 with 0)
+12/25/2026 18:46:54: Failed to place all Mistlands_Giant1, placed 216 out of 225 with 0 tries in 00:00:00.6492400
+12/25/2026 18:46:56: Location NorthVillage took more than 0.5 seconds to place, check spawn conditions to improve! (placed 50 out of 50 with 0)
+12/25/2026 18:46:58: Failed to place all WoodVillage2, placed 4 out of 5 with 0 tries in 00:00:00.4376050
+12/25/2026 18:46:59: Failed to place all SwampHut3_1, placed 9 out of 10 with 0 tries in 00:00:00.3066260
+12/25/2026 18:46:59: Location GoblinCamp2_1 took more than 0.5 seconds to place, check spawn conditions to improve! (placed 0 out of 5 with 0)
+12/25/2026 18:46:59: Failed to place all GoblinCamp2_1, placed 0 out of 5 with 0 tries in 00:00:00.6954750
+12/25/2026 18:47:01: Location GoblinHut02 took more than 0.5 seconds to place, check spawn conditions to improve! (placed 4 out of 10 with 0)
+12/25/2026 18:47:01: Failed to place all GoblinHut02, placed 4 out of 10 with 0 tries in 00:00:01.3051830
+12/25/2026 18:47:02: Location GoblinHut03 took more than 0.5 seconds to place, check spawn conditions to improve! (placed 2 out of 10 with 0)
+12/25/2026 18:47:02: Failed to place all GoblinHut03, placed 2 out of 10 with 0 tries in 00:00:01.2945660
+12/25/2026 18:47:04: Location TarPit1_1 took more than 0.5 seconds to place, check spawn conditions to improve! (placed 4 out of 5 with 0)
+12/25/2026 18:47:04: Failed to place all TarPit1_1, placed 4 out of 5 with 0 tries in 00:00:01.1628670
+12/25/2026 18:47:05: Location TarPit2_1 took more than 0.5 seconds to place, check spawn conditions to improve! (placed 0 out of 5 with 0)
+12/25/2026 18:47:05: Failed to place all TarPit2_1, placed 0 out of 5 with 0 tries in 00:00:01.1588520
+12/25/2026 18:47:06: Location TarPit3_1 took more than 0.5 seconds to place, check spawn conditions to improve! (placed 3 out of 5 with 0)
+12/25/2026 18:47:06: Failed to place all TarPit3_1, placed 3 out of 5 with 0 tries in 00:00:01.1949140
+12/25/2026 18:47:06: There are 11 that take a long time to generate (over 0.5 sec). Total slow location time is 10.1 seconds that could be saved on world gen!
+12/25/2026 18:47:06: Registering lobby
+12/25/2026 18:47:06: Opened Steam server
+12/25/2026 18:47:06: Loading: Done. Total seconds sinze ZNet start: 30.092126, Genloc duration: 23865.624 ms, (Total genloc time: 00:00:24.0795980, locations: 183, iterations: 0)
+12/25/2026 18:48:01: Got status changed msg k_ESteamNetworkingConnectionState_Connecting
+12/25/2026 18:48:01: New connection
+12/25/2026 18:48:01: Accepting connection k_EResultOK
+12/25/2026 18:48:01: Connecting to Steamworks.SteamNetworkingIdentity
+12/25/2026 18:48:01: Got status changed msg k_ESteamNetworkingConnectionState_Connected
+12/25/2026 18:48:01: Connected
+12/25/2026 18:48:01: Got connection SteamID 76561190000000002
+12/25/2026 18:48:01: Got handshake from client 76561190000000002
+12/25/2026 18:48:02: Placed location StartTemple in zone 0,0  duration 14.416 ms
+12/25/2026 18:48:02: Placed location Runestone_Meadows in zone -4,-4  duration 0.158 ms
+12/25/2026 18:48:03: Placed location Dolmen01 in zone 0,2  duration 2.018 ms
+12/25/2026 18:48:03: Placed location Dolmen02 in zone -3,-1  duration 8.918 ms
+12/25/2026 18:48:03: Network version check, their:42, mine:42
+12/25/2026 18:48:03: Checking for any blocked players in the historical player list...
+12/25/2026 18:48:03: Server: New peer connected,sending global keys
+12/25/2026 18:48:03: Checking for any blocked players in the historical player list...
+12/25/2026 18:48:03: Placed location Runestone_Boars in zone -4,0  duration 0.207 ms
+12/25/2026 18:48:04: Placed location Runestone_Boars in zone -2,-3  duration 0.251 ms
+12/25/2026 18:48:05: Placed location WoodHouse10 in zone -4,-2  duration 17.967 ms
+12/25/2026 18:48:05: Placed location Dolmen03 in zone -1,-2  duration 0.849 ms
+12/25/2026 18:48:05: Placed location ShipSetting01 in zone 1,-1  duration 3.558 ms
+12/25/2026 18:48:06: Placed location WoodHouse10 in zone 0,-1  duration 8.536 ms
+12/25/2026 18:48:06: Placed location Dolmen01 in zone 3,-1  duration 0.686 ms
+12/25/2026 18:48:06: Placed location ShipSetting01 in zone -3,0  duration 3.15 ms
+12/25/2026 18:48:06: Placed location Dolmen02 in zone -1,0  duration 0.741 ms
+12/25/2026 18:48:06: Placed location Dolmen03 in zone 3,0  duration 0.979 ms
+12/25/2026 18:48:06: Placed location WoodHouse6 in zone -2,0  duration 7.848 ms
+12/25/2026 18:48:06: Placed location WoodHouse1 in zone 1,0  duration 11.218 ms
+12/25/2026 18:48:06: Placed location ShipSetting01 in zone 4,0  duration 2.136 ms
+12/25/2026 18:48:07: Placed location Dolmen03 in zone -4,1  duration 0.793 ms
+12/25/2026 18:48:07: Placed location Dolmen01 in zone -2,1  duration 0.609 ms
+12/25/2026 18:48:07: Placed location WoodHouse2 in zone 3,1  duration 17.454 ms
+12/25/2026 18:48:07: Placed location Dolmen02 in zone -4,3  duration 0.759 ms
+12/25/2026 18:48:07: Placed location WoodHouse5 in zone 1,1  duration 6.803 ms
+12/25/2026 18:48:07: Placed location WoodHouse10 in zone 2,1  duration 9.546 ms
+12/25/2026 18:48:08: Placed location ShipSetting01 in zone -4,2  duration 2.127 ms
+12/25/2026 18:48:08: Placed location Dolmen03 in zone -3,2  duration 0.841 ms
+12/25/2026 18:48:08: Placed location Dolmen02 in zone -2,2  duration 0.737 ms
+12/25/2026 18:48:08: Placed location StoneCircle in zone -1,2  duration 0.093 ms
+12/25/2026 18:48:08: Placed location Runestone_Meadows in zone 1,2  duration 0.08 ms
+12/25/2026 18:48:08: Placed location ShipSetting01 in zone -2,3  duration 2.108 ms
+12/25/2026 18:48:09: Placed location WoodHouse12 in zone -3,3  duration 3.173 ms
+12/25/2026 18:48:09: Placed location Dolmen02 in zone -1,3  duration 0.754 ms
+12/25/2026 18:48:09: Placed location Dolmen02 in zone 1,3  duration 0.726 ms
+12/25/2026 18:48:09: Placed location WoodHouse6 in zone 4,3  duration 9.88 ms
+12/25/2026 18:48:09: Placed location WoodHouse4 in zone 2,3  duration 4.769 ms
+12/25/2026 18:48:09: Placed location Dolmen03 in zone -4,4  duration 1.177 ms
+12/25/2026 18:48:09: Placed location WoodHouse9 in zone 3,3  duration 44.515 ms
+12/25/2026 18:48:09: Placed location Runestone_Meadows in zone -3,4  duration 0.08 ms
+12/25/2026 18:48:10: Placed location ShipSetting01 in zone 1,4  duration 2.235 ms
+12/25/2026 18:48:10: Placed location Dolmen02 in zone 2,4  duration 0.934 ms
+12/25/2026 18:48:10: Placed location ShipSetting01 in zone 3,4  duration 2.301 ms
+12/25/2026 18:48:23: Checking for any blocked players in the historical player list...
+12/25/2026 18:48:26: Got character ZDOID from Astrid : 1000000001:5
+12/25/2026 18:48:52: Placed location ShipSetting01 in zone 5,-3  duration 2.142 ms
+12/25/2026 18:48:53: Placed location Dolmen03 in zone 5,-2  duration 1.645 ms
+12/25/2026 18:48:53: Placed location Dolmen01 in zone 5,-1  duration 0.643 ms
+12/25/2026 18:48:53: Placed location Dolmen01 in zone 5,1  duration 0.669 ms
+12/25/2026 18:48:53: Placed location Runestone_Meadows in zone 5,2  duration 0.108 ms
+12/25/2026 18:48:53: Placed location Runestone_Meadows in zone 5,4  duration 0.172 ms
+12/25/2026 18:49:04: Placed location ShipSetting01 in zone 6,-1  duration 3.782 ms
+12/25/2026 18:49:05: Placed location Dolmen03 in zone 6,2  duration 1.205 ms
+12/25/2026 18:49:05: Placed location WoodHouse9 in zone 6,-2  duration 17.58 ms
+12/25/2026 18:49:05: Placed location WoodHouse3 in zone 6,-3  duration 7.885 ms
+12/25/2026 18:49:05: Placed location WoodHouse10 in zone 6,0  duration 8.39 ms
+12/25/2026 18:49:05: Placed location Dolmen01 in zone 6,3  duration 0.632 ms
+12/25/2026 18:49:16: Available space to current user: 1020927782912. Saving is blocked if below: 213909504 bytes. Warnings are given if below: 427819008
+12/25/2026 18:49:16: Sending message to save player profiles
+12/25/2026 18:49:16: Sent to 76561190000000002
+12/25/2026 18:49:16: GetSaveClonePerChunk. Calculated number of actual chunk files: 5  Number of dirty chunks to save: 5 [7ms]
+12/25/2026 18:49:16: PrepareSave: ZDOExtraData.PrepareSave done [16ms]
+12/25/2026 18:49:16:  ### Save World Thread Started! ### 
+12/25/2026 18:49:16: World save (1/5) Cloud & Backup checks done [0ms] => Save number 1
+12/25/2026 18:49:16: World save (2/5) Chunks writing done [67ms]
+12/25/2026 18:49:16: World save (3/5) DB2 writing done [20ms]
+12/25/2026 18:49:16: World save (4/5) FWL writing done [1ms]
+12/25/2026 18:49:16: World save (5/5) done. Total time [93ms]
+12/25/2026 18:49:16: Considering autobackup for World. World time: 153.58, short time: 7200, long time: 43200, backup count: 4
+12/25/2026 18:49:16: Skipping backup. World session not long enough.
+12/25/2026 18:49:34: Placed location Eikthyrnir in zone 6,-5  duration 0.224 ms
+12/25/2026 18:50:33: Got character ZDOID from Astrid : 0:0
+12/25/2026 18:50:35: Got character ZDOID from Astrid : 1000000001:110
+12/25/2026 18:51:27: RPC_Disconnect
+12/25/2026 18:51:27: Destroying abandoned non persistent zdo 1000000001:110 owner 1000000001
+12/25/2026 18:51:27: Destroying abandoned non persistent zdo 1000000001:154 owner 1000000001
+12/25/2026 18:51:27: Destroying abandoned non persistent zdo 1000000001:153 owner 1000000001
+12/25/2026 18:51:27: Disposing socket
+12/25/2026 18:51:27: Closing socket 76561190000000002
+12/25/2026 18:51:27:   send queue size:0
+12/25/2026 18:51:27: Disposing socket
+12/25/2026 18:51:27: Got status changed msg k_ESteamNetworkingConnectionState_ClosedByPeer
+12/25/2026 18:51:27: Socket closed by peer Steamworks.SteamNetConnectionStatusChangedCallback_t
+12/25/2026 18:51:27: Got status changed msg k_ESteamNetworkingConnectionState_None
+12/25/2026 18:51:44: Got status changed msg k_ESteamNetworkingConnectionState_Connecting
+12/25/2026 18:51:44: New connection
+12/25/2026 18:51:44: Accepting connection k_EResultOK
+12/25/2026 18:51:44: Connecting to Steamworks.SteamNetworkingIdentity
+12/25/2026 18:51:44: Got status changed msg k_ESteamNetworkingConnectionState_Connected
+12/25/2026 18:51:44: Connected
+12/25/2026 18:51:44: Got connection SteamID 76561190000000002
+12/25/2026 18:51:44: Got handshake from client 76561190000000002
+12/25/2026 18:51:50: Network version check, their:42, mine:42
+12/25/2026 18:51:50: Checking for any blocked players in the historical player list...
+12/25/2026 18:51:50: Server: New peer connected,sending global keys
+12/25/2026 18:51:51: Checking for any blocked players in the historical player list...
+12/25/2026 18:52:11: Checking for any blocked players in the historical player list...
+12/25/2026 18:52:17: Got character ZDOID from Astrid : 1000000002:1
+12/25/2026 18:53:13: Kicking Astrid
+12/25/2026 18:53:13: Got status changed msg k_ESteamNetworkingConnectionState_ClosedByPeer
+12/25/2026 18:53:13: Socket closed by peer Steamworks.SteamNetConnectionStatusChangedCallback_t
+12/25/2026 18:53:13:   Closing socket 76561190000000002
+12/25/2026 18:53:13: Closing socket 76561190000000002
+12/25/2026 18:53:13:   send queue size:0
+12/25/2026 18:53:13: Got status changed msg k_ESteamNetworkingConnectionState_None
+12/25/2026 18:53:13: Destroying abandoned non persistent zdo 1000000002:28 owner 1000000002
+12/25/2026 18:53:13: Destroying abandoned non persistent zdo 1000000002:1 owner 1000000002
+12/25/2026 18:53:13: Disposing socket
+12/25/2026 18:53:13: Disposing socket
+12/25/2026 18:53:14: Disposing socket
+12/25/2026 18:53:14: Disposing socket
+12/25/2026 18:53:45: Got status changed msg k_ESteamNetworkingConnectionState_Connecting
+12/25/2026 18:53:45: New connection
+12/25/2026 18:53:45: Accepting connection k_EResultOK
+12/25/2026 18:53:45: Connecting to Steamworks.SteamNetworkingIdentity
+12/25/2026 18:53:45: Got status changed msg k_ESteamNetworkingConnectionState_Connected
+12/25/2026 18:53:45: Connected
+12/25/2026 18:53:45: Got connection SteamID 76561190000000002
+12/25/2026 18:53:45: Got handshake from client 76561190000000002
+12/25/2026 18:53:51: Network version check, their:42, mine:42
+12/25/2026 18:53:51: Player Astrid : 76561190000000002 is blacklisted or not in whitelist.
+12/25/2026 18:53:51: RPC_Disconnect
+12/25/2026 18:53:51: Disposing socket
+12/25/2026 18:53:51: Closing socket 76561190000000002
+12/25/2026 18:53:51:   send queue size:0
+12/25/2026 18:53:52: Disposing socket
+12/25/2026 18:53:52: Got status changed msg k_ESteamNetworkingConnectionState_ClosedByPeer
+12/25/2026 18:53:52: Socket closed by peer Steamworks.SteamNetConnectionStatusChangedCallback_t
+12/25/2026 18:53:52: Got status changed msg k_ESteamNetworkingConnectionState_None
+12/25/2026 18:54:21: Got status changed msg k_ESteamNetworkingConnectionState_Connecting
+12/25/2026 18:54:21: New connection
+12/25/2026 18:54:21: Accepting connection k_EResultOK
+12/25/2026 18:54:21: Connecting to Steamworks.SteamNetworkingIdentity
+12/25/2026 18:54:21: Got status changed msg k_ESteamNetworkingConnectionState_Connected
+12/25/2026 18:54:21: Connected
+12/25/2026 18:54:21: Got connection SteamID 76561190000000002
+12/25/2026 18:54:21: Got handshake from client 76561190000000002
+12/25/2026 18:54:22: Network version check, their:42, mine:42
+12/25/2026 18:54:22: Checking for any blocked players in the historical player list...
+12/25/2026 18:54:22: Server: New peer connected,sending global keys
+12/25/2026 18:54:23: Checking for any blocked players in the historical player list...
+12/25/2026 18:54:43: Checking for any blocked players in the historical player list...
+12/25/2026 18:54:49: Got character ZDOID from Astrid : 1000000003:1
+12/25/2026 18:54:58: RPC_Disconnect
+12/25/2026 18:54:58: Destroying abandoned non persistent zdo 1000000003:1 owner 1000000003
+12/25/2026 18:54:58: Disposing socket
+12/25/2026 18:54:58: Closing socket 76561190000000002
+12/25/2026 18:54:58:   send queue size:0
+12/25/2026 18:54:58: Disposing socket
+12/25/2026 18:54:58: Got status changed msg k_ESteamNetworkingConnectionState_ClosedByPeer
+12/25/2026 18:54:58: Socket closed by peer Steamworks.SteamNetConnectionStatusChangedCallback_t
+12/25/2026 18:54:58: Got status changed msg k_ESteamNetworkingConnectionState_None
+12/25/2026 18:55:07: Game - OnApplicationQuit
+12/25/2026 18:55:07: Available space to current user: 1020926976000. Saving is blocked if below: 213909504 bytes. Warnings are given if below: 427819008
+12/25/2026 18:55:07: Shutting down
+12/25/2026 18:55:07: ZNet Shutdown
+12/25/2026 18:55:07: GetSaveClonePerChunk. Calculated number of actual chunk files: 5  Number of dirty chunks to save: 4 [5ms]
+12/25/2026 18:55:07: PrepareSave: ZDOExtraData.PrepareSave done [4ms]
+12/25/2026 18:55:07:  ### Save World Thread Started! ### 
+12/25/2026 18:55:07: SaveSystem.Reload for World is done [5ms]
+12/25/2026 18:55:07: World save (1/5) Cloud & Backup checks done [5ms] => Save number 2
+12/25/2026 18:55:07: World save (2/5) Chunks writing done [57ms]
+12/25/2026 18:55:07: World save (3/5) DB2 writing done [17ms]
+12/25/2026 18:55:07: World save (4/5) FWL writing done [1ms]
+12/25/2026 18:55:07: World save (5/5) done. Total time [84ms]
+12/25/2026 18:55:07: Considering autobackup for World. World time: 503.8998, short time: 7200, long time: 43200, backup count: 4
+12/25/2026 18:55:07: Skipping backup. World session not long enough.
+12/25/2026 18:55:07: Unloading unused assets
+Unloading 2 Unused Serialized files (Serialized files now loaded: 22)
+12/25/2026 18:55:07: Sending disconnect msg
+ZPlayFabMatchmaking::UnregisterServer - unregistering server now. State: Uninitialized
+12/25/2026 18:55:07: Disposing socket
+12/25/2026 18:55:07: Stopping listening socket
+12/25/2026 18:55:07: Last socket, unregistering callback
+12/25/2026 18:55:07: ZSteamSocket  UnregisterGlobalCallbacks, existing sockets:0
+12/25/2026 18:55:07: Stopping build thread
+Unloading 580 unused Assets to reduce memory usage. Loaded Objects now: 278830.
+Total: 138.982609 ms (FindLiveObjects: 18.203038 ms CreateObjectMapping: 16.110314 ms MarkObjects: 102.424754 ms  DeleteObjects: 2.243823 ms)
+
+12/25/2026 18:55:09: Steam manager on destroy
+12/25/2026 18:55:10: ZNet OnDestroy
+12/25/2026 18:55:10: Net scene destroyed
+[Physics::Module] Cleanup current backned.
+[Physics::Module] Id: 0xf2b8ea05
+Input System module state changed to: ShutdownInProgress.
+Input System polling thread exited.
+Input System module state changed to: Shutdown.

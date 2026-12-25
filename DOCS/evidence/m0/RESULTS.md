@@ -95,9 +95,38 @@ Without `libpulse-mainloop-glib0`, `-crossplay` starts and logs `Opened PlayFab 
 - When the game saves a list, it writes comments first, then entries, and drops blank lines.
 - A bare SteamID64 is still accepted for Steam players.
 
-## Still open: needs a real player
+## Player session, 2026-12-25
 
-- [ ] Join, leave and death log lines, vanilla and crossplay.
-- [ ] A live list change taking effect, and an in-game ban writing the file.
+One real player, Steam client 1.0.32, unmodded, on a new world in `cato-test`. Run once without crossplay and once with it. Logs, with IDs, addresses and names replaced: `vanilla-players.log` and `crossplay-players.log`.
+
+| Event | Without crossplay | With crossplay |
+|---|---|---|
+| Connecting | `Got connection SteamID <id>`, then `Got handshake from client <id>` | `PlayFab socket with remote ID playfab/<hex> received local Platform ID Steam_<id>`, then `Got handshake from client playfab/<hex>` |
+| In the world | `Got character ZDOID from <name> : <session>:<n>` | Same |
+| Death | `Got character ZDOID from <name> : 0:0` | Not tested |
+| Respawn | `Got character ZDOID` again, same session number | Not tested |
+| Leaving | `RPC_Disconnect`, then `Closing socket <id>` | Not tested; the player was kicked instead |
+| Kick or ban | `Kicking <name>`, then `Closing socket <id>` | `Kicking <name>`, then `Player connection lost server …` |
+| Banned player tries to join | `Player <name> : <id> is blacklisted or not in whitelist.` The game shows "Banned" | Not tested |
+
+- **Names and IDs are on different lines.** The join line has only a name, the leave line only an ID, and nothing in the log ties them together directly. A changed session number means a new connection.
+- **Death is logged late.** The line appeared only shortly before the respawn, not at the moment of death.
+- **Time to join:** 25 to 33 s from connecting to `Got character ZDOID`.
+- **Player count lags with crossplay:** the line logged right after the kick still said `now 1 player(s)`.
+
+| Lists | Result |
+|---|---|
+| Admin added to the file while the player was online | Worked without a restart or rejoin; the player ran `save` 34 s later |
+| `ban` with the exact name | Kicked after about 3 s |
+| `ban` with wrong capitals | **No match. The game wrote the typed text, `astrid`, into the ban list** and said it was banning. The player was not kicked, and the entry did not block a later join |
+| ID the game writes, without crossplay | Bare 17 digits, no `Steam_` |
+| ID the game writes, with crossplay | `Steam_` + 17 digits |
+| `Steam_` admin entry | Works in both modes |
+| Ban removed from the file | Player could reconnect 17 s later, no restart |
+
+## Still open
+
+- [ ] Death and normal leave lines with crossplay.
+- [ ] Two players leaving at once. The session had only one player.
 - [ ] ID formats from PlayStation and Switch.
 - [ ] Shutdown time on a large world.
