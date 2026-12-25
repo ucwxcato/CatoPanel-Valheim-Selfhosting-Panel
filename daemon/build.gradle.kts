@@ -3,7 +3,10 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-application { mainClass = "dev.catopanel.daemon.MainKt" }
+application {
+    mainClass = "dev.catopanel.daemon.MainKt"
+    applicationDefaultJvmArgs = listOf("--enable-native-access=ALL-UNNAMED") // SQLite
+}
 
 dependencies {
     implementation(project(":core"))
@@ -22,10 +25,11 @@ dependencies {
     implementation(libs.exposed.jdbc)
     implementation(libs.flyway.core)
     implementation(libs.hikari)
+    implementation(libs.bouncycastle) // Argon2id, which the JDK does not have
+    implementation(libs.logback) // Also compiled against: SafeThrowableConverter
     runtimeOnly(libs.flyway.postgresql)
     runtimeOnly(libs.sqlite)
     runtimeOnly(libs.postgresql)
-    runtimeOnly(libs.logback)
 
     testImplementation(libs.ktor.server.test.host)
     testImplementation(libs.json.schema) // Also brings the YAML and JSON readers used in OpenApi.kt
@@ -42,4 +46,11 @@ tasks.test {
     inputs.file(contracts)
     systemProperty("catopanel.openapi", contracts.asFile.path)
     inputs.file(rootProject.layout.projectDirectory.file("deploy/config/dev.example.yaml"))
+}
+
+// A panel with made-up people and servers on a new database, for the browser tests in frontend/e2e.
+tasks.register<JavaExec>("e2eServer") {
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass = "dev.catopanel.daemon.E2eServerKt"
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
 }

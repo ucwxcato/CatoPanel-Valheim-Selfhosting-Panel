@@ -7,13 +7,16 @@ info:
     `npm run api:generate` in `frontend`.
 
     Every operation has `x-scope`: the permission it needs. `public`, `session` and `challenge`
-    are not grantable scopes; they describe who may call it.
+    are not grantable scopes; they describe who may call it. `x-recent-sign-in` means that the
+    password must have been entered in the last 10 minutes, or the answer is 403 with the code
+    `RECENT_SIGN_IN_REQUIRED`. Calls that change something also need the panel's own `Origin`.
 servers:
   - url: /api/v1
 security:
   - session: []
 tags:
   - name: auth
+  - name: access
   - name: servers
 
 paths:
@@ -158,6 +161,7 @@ paths:
                 code: { type: string, maxLength: 32, description: Needed when two-factor is on. }
       responses:
         "204": { description: Sensitive actions are allowed for 10 minutes. }
+        "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "429": { $ref: "#/components/responses/Problem" }
   /auth/me:
@@ -188,7 +192,7 @@ paths:
               required: [currentPassword, newPassword]
               properties:
                 currentPassword: { type: string, maxLength: 1024 }
-                newPassword: { type: string, minLength: 12, maxLength: 1024 }
+                newPassword: { type: string, minLength: 12, maxLength: 256 }
       responses:
         "204": { description: Changed. All other sessions have ended. }
         "400": { $ref: "#/components/responses/Problem" }
@@ -217,6 +221,286 @@ paths:
         "204": { description: Ended. }
         "401": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+
+  /access/presets:
+    get:
+      operationId: listRolePresets
+      tags: [access]
+      x-scope: session
+      responses:
+        "200":
+          description: Starting points for the permission form. Only the scopes are ever stored.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/RolePreset" } }
+        "401": { $ref: "#/components/responses/Problem" }
+
+  /users:
+    get:
+      operationId: listUsers
+      tags: [access]
+      x-scope: users.view
+      responses:
+        "200":
+          description: Every account.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/User" } }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+  /users/{userId}:
+    parameters: [{ $ref: "#/components/parameters/UserId" }]
+    patch:
+      operationId: updateUser
+      tags: [access]
+      x-scope: users.manage
+      x-recent-sign-in: true
+      parameters: [{ $ref: "#/components/parameters/Csrf" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [disabled]
+              properties:
+                disabled: { type: boolean, description: Turning an account off also signs it out everywhere. }
+      responses:
+        "204": { description: Changed. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /users/{userId}/end-sessions:
+    parameters: [{ $ref: "#/components/parameters/UserId" }]
+    post:
+      operationId: endUserSessions
+      tags: [access]
+      x-scope: users.manage
+      x-recent-sign-in: true
+      parameters: [{ $ref: "#/components/parameters/Csrf" }]
+      responses:
+        "204": { description: The user is signed out everywhere. }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /users/{userId}/reset-2fa:
+    parameters: [{ $ref: "#/components/parameters/UserId" }]
+    post:
+      operationId: resetUserTwoFactor
+      tags: [access]
+      x-scope: admin
+      x-recent-sign-in: true
+      description: For someone who lost their phone. An admin's own can only be reset with `ctl reset-2fa`.
+      parameters: [{ $ref: "#/components/parameters/Csrf" }]
+      responses:
+        "204": { description: Two-factor is off and the user is signed out everywhere. }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /users/{userId}/grants:
+    parameters: [{ $ref: "#/components/parameters/UserId" }]
+    put:
+      operationId: setUserGrants
+      tags: [access]
+      x-scope: admin
+      x-recent-sign-in: true
+      parameters: [{ $ref: "#/components/parameters/Csrf" }, { $ref: "#/components/parameters/IfMatch" }]
+      requestBody: &scopesBody
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ScopeList" }
+      responses:
+        "204": { description: Panel-wide permissions replaced. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "428": { $ref: "#/components/responses/Problem" }
+
+  /servers/{serverId}/members:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    get:
+      operationId: listMembers
+      tags: [access]
+      x-scope: server.users.view
+      responses:
+        "200":
+          description: People with access to this server, panel admins included.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Members" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/members/{userId}:
+    parameters:
+      - $ref: "#/components/parameters/ServerId"
+      - $ref: "#/components/parameters/UserId"
+    put:
+      operationId: setMember
+      tags: [access]
+      x-scope: server.users.manage
+      x-recent-sign-in: true
+      description: Only for existing members; new people get an invite. The caller must hold every permission that changes.
+      parameters: [{ $ref: "#/components/parameters/Csrf" }, { $ref: "#/components/parameters/IfMatch" }]
+      requestBody: *scopesBody
+      responses:
+        "204": { description: Permissions replaced. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "428": { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: removeMember
+      tags: [access]
+      x-scope: server.users.manage
+      x-recent-sign-in: true
+      parameters: [{ $ref: "#/components/parameters/Csrf" }, { $ref: "#/components/parameters/IfMatch" }]
+      responses:
+        "204": { description: Access removed. }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "428": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/invites:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    get:
+      operationId: listInvites
+      tags: [access]
+      x-scope: server.users.manage
+      responses:
+        "200":
+          description: Invites that can still be used. The links themselves cannot be shown again.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Invite" } }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createInvite
+      tags: [access]
+      x-scope: server.users.manage
+      x-recent-sign-in: true
+      parameters: [{ $ref: "#/components/parameters/Csrf" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [label, scopes]
+              properties:
+                label: { type: string, minLength: 1, maxLength: 64, description: Who it is for. Shown to other managers. }
+                scopes: { type: array, items: { $ref: "#/components/schemas/Scope" } }
+      responses:
+        "200":
+          description: The token is shown only here. Put it after `#` in the link, so it stays out of logs.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NewInvite" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/invites/{inviteId}:
+    parameters:
+      - $ref: "#/components/parameters/ServerId"
+      - { name: inviteId, in: path, required: true, schema: { type: string } }
+    delete:
+      operationId: revokeInvite
+      tags: [access]
+      x-scope: server.users.manage
+      parameters: [{ $ref: "#/components/parameters/Csrf" }]
+      responses:
+        "204": { description: The link no longer works. }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /invites/inspect:
+    post:
+      operationId: inspectInvite
+      tags: [access]
+      x-scope: public
+      security: []
+      requestBody: &tokenBody
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token]
+              properties:
+                token: { type: string, maxLength: 128 }
+      responses:
+        "200":
+          description: What the invite offers.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InviteOffer" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+  /invites/accept:
+    post:
+      operationId: acceptInvite
+      tags: [access]
+      x-scope: public
+      security: []
+      description: Makes a new account. Someone who has one signs in and uses `join` instead.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token, username, password]
+              properties:
+                token: { type: string, maxLength: 128 }
+                username: { type: string, minLength: 3, maxLength: 32 }
+                password: { type: string, minLength: 12, maxLength: 256 }
+      responses:
+        "200":
+          description: The account exists and is signed in.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+  /invites/join:
+    post:
+      operationId: joinWithInvite
+      tags: [access]
+      x-scope: session
+      parameters: [{ $ref: "#/components/parameters/Csrf" }]
+      requestBody: *tokenBody
+      responses:
+        "200":
+          description: The access was added to the signed-in account.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [serverId]
+                properties:
+                  serverId: { type: string }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
 
   /servers:
     get:
@@ -344,6 +628,17 @@ components:
       in: path
       required: true
       schema: { type: string, pattern: "^[a-z0-9]{12}$" }
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema: { type: string }
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: The `version` the change is based on. A newer one gives 409.
+      schema: { type: string }
     Csrf:
       name: X-CSRF-Token
       in: header
@@ -374,6 +669,107 @@ components:
         fieldErrors:
           type: object
           additionalProperties: { type: string }
+    Scope:
+      type: string
+      enum:
+        - admin
+        - servers.create
+        - users.view
+        - users.manage
+        - audit.view
+        - server.view
+        - server.admin
+        - server.console.view
+        - server.start
+        - server.stop
+        - server.kill
+        - server.install
+        - server.settings.view
+        - server.settings.edit
+        - server.secrets.view
+        - server.lists.view
+        - server.lists.edit
+        - server.files.view
+        - server.files.edit
+        - server.sftp
+        - server.mods.view
+        - server.mods.manage
+        - server.users.view
+        - server.users.manage
+        - server.audit.view
+        - server.delete
+    ScopeList:
+      type: object
+      additionalProperties: false
+      required: [scopes]
+      properties:
+        scopes: { type: array, items: { $ref: "#/components/schemas/Scope" } }
+    RolePreset:
+      type: object
+      additionalProperties: false
+      required: [name, scopes]
+      properties:
+        name: { type: string }
+        scopes: { type: array, items: { $ref: "#/components/schemas/Scope" } }
+    Version: { type: string, description: Send it back in If-Match when changing the scopes. }
+    User:
+      type: object
+      additionalProperties: false
+      required: [id, username, scopes, version, twoFactorEnabled, disabled, serverCount, createdAt]
+      properties:
+        id: { type: string }
+        username: { type: string }
+        scopes: { type: array, items: { $ref: "#/components/schemas/Scope" }, description: Panel-wide permissions only. }
+        version: { $ref: "#/components/schemas/Version" }
+        twoFactorEnabled: { type: boolean }
+        disabled: { type: boolean }
+        serverCount: { type: integer, minimum: 0 }
+        createdAt: { $ref: "#/components/schemas/EpochMillis" }
+    Members:
+      type: object
+      additionalProperties: false
+      required: [members, grantable]
+      properties:
+        members: { type: array, items: { $ref: "#/components/schemas/Member" } }
+        grantable: { type: array, items: { $ref: "#/components/schemas/Scope" }, description: What the caller may give or take away here. }
+    Member:
+      type: object
+      additionalProperties: false
+      required: [userId, username, scopes, version, twoFactorEnabled, disabled, panelAdmin]
+      properties:
+        userId: { type: string }
+        username: { type: string }
+        scopes: { type: array, items: { $ref: "#/components/schemas/Scope" } }
+        version: { $ref: "#/components/schemas/Version" }
+        twoFactorEnabled: { type: boolean }
+        disabled: { type: boolean }
+        panelAdmin: { type: boolean, description: Has everything through the panel-wide admin permission. }
+    Invite:
+      type: object
+      additionalProperties: false
+      required: [id, label, scopes, invitedBy, expiresAt]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        scopes: { type: array, items: { $ref: "#/components/schemas/Scope" } }
+        invitedBy: { type: string }
+        expiresAt: { $ref: "#/components/schemas/EpochMillis" }
+    NewInvite:
+      type: object
+      additionalProperties: false
+      required: [token, expiresAt]
+      properties:
+        token: { type: string }
+        expiresAt: { $ref: "#/components/schemas/EpochMillis" }
+    InviteOffer:
+      type: object
+      additionalProperties: false
+      required: [serverName, invitedBy, scopes, expiresAt]
+      properties:
+        serverName: { type: string }
+        invitedBy: { type: string }
+        scopes: { type: array, items: { $ref: "#/components/schemas/Scope" } }
+        expiresAt: { $ref: "#/components/schemas/EpochMillis" }
     LoginResult:
       oneOf:
         - type: object
@@ -403,7 +799,7 @@ components:
       additionalProperties: false
       required: [scope]
       properties:
-        scope: { type: string }
+        scope: { $ref: "#/components/schemas/Scope" }
         serverId: { type: string, description: Absent for a global grant. }
     Session:
       type: object

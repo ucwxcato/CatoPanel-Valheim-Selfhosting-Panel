@@ -2,6 +2,7 @@ package dev.catopanel.daemon
 
 import dev.catopanel.daemon.db.PanelDatabase
 import dev.catopanel.daemon.http.ProblemException
+import dev.catopanel.daemon.security.PanelKey
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -43,7 +44,7 @@ class PanelTest {
 
     private fun panelTest(block: suspend (HttpClient) -> Unit) = testApplication {
         application {
-            panel(PanelConfig(ServerConfig(publicOrigin = "http://localhost"), DatabaseConfig("unused"), WebConfig(dir.resolve("dist").toString())), database)
+            panel(PanelConfig(ServerConfig(publicOrigin = "http://localhost"), DatabaseConfig("unused"), WebConfig(dir.resolve("dist").toString()), SecurityConfig("unused")), database, Services(database, PanelKey(ByteArray(32))))
             routing {
                 get("/api/test/crash") { error("password=hunter2") }
                 get("/api/test/fields") {

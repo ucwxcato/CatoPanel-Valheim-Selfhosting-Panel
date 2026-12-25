@@ -1,10 +1,20 @@
 package dev.catopanel.daemon
 
 import dev.catopanel.daemon.db.PanelDatabase
+import dev.catopanel.daemon.http.Api
+import dev.catopanel.daemon.http.accessRoutes
+import dev.catopanel.daemon.http.authRoutes
 import dev.catopanel.daemon.http.healthRoutes
 import dev.catopanel.daemon.http.installProblems
 import dev.catopanel.daemon.http.installSecurityHeaders
 import dev.catopanel.daemon.http.webApp
+import dev.catopanel.daemon.security.Clock
+import dev.catopanel.daemon.security.PanelKey
+import dev.catopanel.daemon.security.PasswordHasher
+import dev.catopanel.daemon.security.RateLimiter
+import dev.catopanel.daemon.service.AccessService
+import dev.catopanel.daemon.service.AuthService
+import dev.catopanel.daemon.service.InviteService
 import io.ktor.http.HttpHeaders
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
@@ -15,6 +25,7 @@ import io.ktor.server.plugins.calllogging.CallLogging
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.request.httpMethod
 import io.ktor.server.request.path
+import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import kotlinx.serialization.json.Json
 import java.nio.file.Path
@@ -22,7 +33,20 @@ import java.util.UUID
 
 val PanelJson = Json { encodeDefaults = true; explicitNulls = false }
 
-fun Application.panel(config: PanelConfig, database: PanelDatabase) {
+/** Everything the routes use. Tests replace the clock and the slow password hashing. */
+class Services(
+    database: PanelDatabase,
+    key: PanelKey,
+    hasher: PasswordHasher = PasswordHasher(),
+    clock: Clock = Clock(),
+) {
+    val auth = AuthService(database, key, hasher, clock)
+    val access = AccessService(database, clock)
+    val invites = InviteService(database, auth, hasher, clock)
+    val requests = RateLimiter(300, 60_000, clock)
+}
+
+fun Application.panel(config: PanelConfig, database: PanelDatabase, services: Services) {
     install(CallId) {
         // Always our own ID: a visitor must not be able to choose what appears in the audit log.
         generate { UUID.randomUUID().toString() }
@@ -38,6 +62,11 @@ fun Application.panel(config: PanelConfig, database: PanelDatabase) {
     installProblems()
     routing {
         healthRoutes(database)
+        route("/api/v1") {
+            val api = Api(config.server, services)
+            authRoutes(api, services.auth)
+            accessRoutes(api, services)
+        }
         webApp(Path.of(config.web.root))
     }
 }

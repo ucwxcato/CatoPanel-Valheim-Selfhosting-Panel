@@ -1,10 +1,13 @@
 <configuration>
+  <conversionRule conversionWord="safeEx" class="dev.catopanel.daemon.SafeThrowableConverter"/>
   <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
     <encoder>
-      <pattern>%d{HH:mm:ss.SSS} %-5level %logger{24} [%X{requestId:--}] %msg%n</pattern>
+      <pattern>%d{HH:mm:ss.SSS} %-5level %logger{24} [%X{requestId:--}] %msg%n%safeEx</pattern>
     </encoder>
   </appender>
-  <root level="INFO">
+  <!-- Logs failed SQL together with its values, which can be secrets. Our own code logs the failure. -->
+  <logger name="Exposed" level="OFF"/>
+  <root level="${LOG_LEVEL:-INFO}">
     <appender-ref ref="STDOUT"/>
   </root>
 </configuration>

@@ -4,14 +4,16 @@ interface ButtonProps extends Omit<ComponentProps<"button">, "disabled"> {
   look?: "normal" | "primary" | "danger" | "plain";
   /** Why the action is unavailable. It stays focusable, so keyboard users can find out too. */
   unavailable?: string | undefined;
+  /** A request is running. It keeps its focus and ignores more clicks. */
+  busy?: boolean;
 }
 
-export function Button({ look = "normal", unavailable, className = "", onClick, type = "button", children, ...rest }: ButtonProps) {
+export function Button({ look = "normal", unavailable, busy = false, className = "", onClick, type = "button", children, ...rest }: ButtonProps) {
   const reasonId = useId();
   const classes = `btn ${look === "normal" ? "" : `btn-${look}`} ${className}`.trim();
   if (unavailable === undefined) {
     return (
-      <button {...rest} type={type} className={classes} onClick={onClick}>
+      <button {...rest} type={type} className={classes} onClick={busy ? undefined : onClick} aria-busy={busy || undefined}>
         {children}
       </button>
     );

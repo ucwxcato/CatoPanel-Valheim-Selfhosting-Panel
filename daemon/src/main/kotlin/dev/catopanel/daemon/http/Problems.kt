@@ -2,6 +2,7 @@ package dev.catopanel.daemon.http
 
 import dev.catopanel.daemon.PanelJson
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
@@ -10,6 +11,7 @@ import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.plugins.UnsupportedMediaTypeException
 import io.ktor.server.plugins.callid.callId
 import io.ktor.server.plugins.statuspages.StatusPages
+import io.ktor.server.response.header
 import io.ktor.server.response.respondText
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
@@ -32,6 +34,7 @@ class ProblemException(
     val code: String,
     val title: String,
     val fieldErrors: Map<String, String>? = null,
+    val retryAfterSeconds: Long? = null,
 ) : RuntimeException(code)
 
 private val log = LoggerFactory.getLogger("dev.catopanel.daemon.http")
@@ -43,7 +46,10 @@ suspend fun ApplicationCall.respondProblem(status: HttpStatusCode, code: String,
 
 fun Application.installProblems() {
     install(StatusPages) {
-        exception<ProblemException> { call, e -> call.respondProblem(e.status, e.code, e.title, e.fieldErrors) }
+        exception<ProblemException> { call, e ->
+            e.retryAfterSeconds?.let { call.response.header(HttpHeaders.RetryAfter, it) }
+            call.respondProblem(e.status, e.code, e.title, e.fieldErrors)
+        }
         exception<BadRequestException> { call, _ ->
             call.respondProblem(HttpStatusCode.BadRequest, "BAD_REQUEST", "The request could not be read.")
         }

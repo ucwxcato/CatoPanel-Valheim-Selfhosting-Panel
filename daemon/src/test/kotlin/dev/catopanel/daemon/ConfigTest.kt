@@ -17,7 +17,7 @@ class ConfigTest {
 
     private fun load(server: String, database: String = "url: 'jdbc:sqlite:x.db'"): PanelConfig {
         val file = dir.resolve("c.yaml")
-        file.writeText("server: { $server }\ndatabase: { $database }\nweb: { root: dist }\n")
+        file.writeText("server: { $server }\ndatabase: { $database }\nweb: { root: dist }\nsecurity: { keyFile: k }\n")
         return loadConfig(file)
     }
 

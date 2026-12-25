@@ -93,6 +93,7 @@ object Invites : Table("invites") {
     val acceptedBy = varchar("accepted_by", 36).nullable()
     val acceptedAt = long("accepted_at").nullable()
     val revokedAt = long("revoked_at").nullable()
+    val label = varchar("label", 64)
     override val primaryKey = PrimaryKey(id)
     init { uniqueIndex("uq_invites_token_hash", tokenHash) }
 }

@@ -65,6 +65,7 @@ Latest stable releases on Maven Central, Gradle and npm on 2026-12-24. **Compati
 | Exposed | 1.6.2 | TypeScript | 7.1.2 |
 | kotlinx-coroutines | 1.11.0 | Tailwind CSS | 4.3.5 |
 | kotlinx-serialization | 1.13.0 | TanStack Query / Virtual | 5.108.9 / 3.15.4 |
+| Bouncy Castle (Argon2id) | 1.87 | React Router / uqr (QR code) | 8.5.5 / 0.1.3 |
 | sqlite-jdbc | 3.55.0.0 | CodeMirror | 6.0.2 |
 | PostgreSQL JDBC | 42.7.15 | Vitest / Playwright | 5.1.2 / 1.66.1 |
 | Apache MINA SSHD (`sshd-core`, `sshd-sftp`) | 2.21.0 (never below 2.20.0) | | |
@@ -789,7 +790,7 @@ Reviewed at commit `4973934` (2026-12-17), files `scopes/scopes.go`, `models/per
 |---|---|
 | `admin` | Everything |
 | `servers.create` | Create servers; the creator receives `server.admin` on it |
-| `users.view` / `users.manage` | List accounts / disable, reset sessions, invite |
+| `users.view` / `users.manage` | List accounts / disable, end sessions. Invites belong to a server, so they need `server.users.manage` there |
 | `audit.view` | Panel-wide audit log |
 
 **Per server**
@@ -851,7 +852,7 @@ Portable types only: text IDs, `BIGINT` epoch milliseconds, JSON as text. SQLite
 | `login_challenges` | `id_hash PK, user_id, attempts, expires_at` | Index `expires_at` |
 | `sessions` | `id_hash PK, user_id, csrf_hash, created_at, reauth_at, last_seen_at, expires_at, ip, user_agent` | FK cascade; index `expires_at` |
 | `grants` | `id, user_id, server_id?, scope, granted_by, created_at` | Partial unique indexes for global and server grants |
-| `invites` | `id, token_hash, server_id?, scopes_json, created_by, expires_at, accepted_by?, accepted_at?, revoked_at?` | `token_hash` unique |
+| `invites` | `id, token_hash, label, server_id?, scopes_json, created_by, expires_at, accepted_by?, accepted_at?, revoked_at?` | `token_hash` unique |
 | `servers` | `id, display_name, desired_state, install_state, draft_revision, applied_revision?, created_at, deleted_at?` | |
 | `server_ports` | `port PK, server_id` | One row for each of `port` and `port + 1` |
 | `settings_revisions` | `server_id, revision, schema_version, settings_json, password_enc, author_id, created_at` | PK `(server_id, revision)`; immutable |
@@ -902,9 +903,12 @@ Base path `/api/v1`. JSON only, except uploads. Errors use `application/problem+
 | `GET /auth/me` | session | User, grants, CSRF token |
 | `POST /auth/password` | session | Needs current password; ends other sessions |
 | `GET, DELETE /auth/sessions[/{sid}]` | session | Own sessions |
-| `POST /invites/inspect`, `/invites/accept` | token | Token in the body |
+| `POST /invites/inspect`, `/invites/accept` | token | Token in the body. Accept makes a new account |
+| `POST /invites/join` | session | Accept with the account already signed in |
+| `GET /access/presets` | session | The roles and their scopes |
 | `GET /users`; `PATCH /users/{uid}` | `users.view`; `users.manage` | |
-| `GET, PUT /users/{uid}/grants` | `admin` | Global grants |
+| `POST /users/{uid}/end-sessions`; `/users/{uid}/reset-2fa` | `users.manage`; `admin` | |
+| `PUT /users/{uid}/grants` | `admin` | Global grants. `GET /users` lists them |
 | `GET, POST /servers` | filtered; `servers.create` | |
 | `GET, DELETE /servers/{id}` | `server.view`; `server.delete` | Delete needs stopped state and typed name; files are kept unless explicitly chosen |
 | `POST /servers/{id}/actions/{start,stop,restart,kill}` | matching scope | `202` |
@@ -929,7 +933,7 @@ Base path `/api/v1`. JSON only, except uploads. Errors use `application/problem+
 | `PATCH, DELETE /servers/{id}/mods/{mid}` | `server.mods.manage` | Enable, disable, label, remove |
 | `POST /servers/{id}/mods/reconcile` | `server.mods.manage` | |
 | `GET /servers/{id}/members` | `server.users.view` | |
-| `PUT, DELETE /servers/{id}/members/{uid}` | `server.users.manage` | Section 9 rules |
+| `PUT, DELETE /servers/{id}/members/{uid}` | `server.users.manage` | Section 9 rules. Needs `If-Match` with the version last seen, as does `/users/{uid}/grants` |
 | `GET, POST, DELETE /servers/{id}/invites[/{iid}]` | `server.users.manage` | |
 | `GET /servers/{id}/logs?before=&q=&level=&source=` | `server.console.view` | Plain-text search, bounded |
 | `GET /servers/{id}/stats` | `server.view` | Up to one hour of samples |
@@ -1060,6 +1064,8 @@ server:
   allowInsecureBind: false
 database:
   url: jdbc:sqlite:/var/lib/catopanel/panel.db
+security:
+  keyFile: /etc/catopanel/secret.key  # made by ctl create-key; encrypts stored passwords and two-factor secrets
 sftp:
   enabled: false
   bind: 0.0.0.0
@@ -1287,19 +1293,30 @@ Built 2026-12-25. Results:
 
 ### M3: Users, sessions and permissions
 
-- [ ] `ctl create-owner` and `reset-password`; login, logout, sessions, CSRF, rate limits.
-- [ ] Scopes, grant rules, role presets, invites, member management and audit writer.
-- [ ] Optional two-factor: turn on, turn off, verification, recovery codes, resets and recent sign-in checks.
-- [ ] Sign-in, Your account, Users and Access screens.
-- [ ] Table-driven test that every route is listed with a scope; an unlisted route fails the build.
-- [ ] Log redaction before any secret is stored: an unhandled error currently logs its full message, and a database error message can contain the values being written.
-- [ ] Tests for all eight rules in section 9, including concurrent removal of the last two admins.
-- [ ] **Accept:** with two-factor on, no session exists before the code is accepted; with it off, password sign-in works; an invited Moderator can edit lists, cannot see settings, and loses access within 5 s of removal.
+- [x] `ctl create-owner` and `reset-password`; login, logout, sessions, CSRF, rate limits.
+- [x] Scopes, grant rules, role presets, invites, member management and audit writer.
+- [x] Optional two-factor: turn on, turn off, verification, recovery codes, resets and recent sign-in checks.
+- [x] Sign-in, Your account, Users (called *People* on screen) and Access screens.
+- [x] Table-driven test that every route is listed with a scope; an unlisted route fails the build.
+- [x] Log redaction before any secret is stored: an unhandled error currently logs its full message, and a database error message can contain the values being written.
+- [x] Tests for all eight rules in section 9, including concurrent removal of the last two admins.
+- [x] **Accept:** with two-factor on, no session exists before the code is accepted; with it off, password sign-in works; an invited Moderator can edit lists, cannot see settings, and loses access within 5 s of removal.
 
 ```bash
 ./gradlew :core:test --tests '*access*' :daemon:test --tests '*AccessMatrix*' --tests '*Csrf*' --tests '*Invite*' --tests '*TwoFactor*'
 npm --prefix frontend run e2e -- access.spec.ts
 ```
+
+Built 2026-12-25. Results:
+
+- The list, settings and stream routes arrive in M4 to M6, so the Moderator gate was tested on the scope check and the stream guard that those routes must use, not through finished screens. The guard re-checks every 3 s. **M4, M5 and M6 must repeat it on the real routes.** Rule 7 (the applier's rights) belongs to M5 and is not built.
+- The route test compares every built route with `x-scope` and `x-recent-sign-in` in the contract, and lists the server routes M4 still has to build. Each route is also called by someone with every other scope, and by someone with only its own.
+- Two admins removing each other at the same moment leaves one, 25 times in a row on SQLite and on PostgreSQL.
+- Browser tests use a real panel with made-up people (`:daemon:e2eServer`), on desktop and at 360 px. The ten-minute limit on a recent sign-in is tested in the backend; the browser test starts from a made-up first refusal.
+- A change to access based on an old version is refused, so two people editing the same access cannot undo each other.
+- **Found by running the browser tests on Linux:** signing out could leave a blank page, because a screen redrew just before its parent knew nobody was signed in. Screens now get the user from their parent. An expired session also showed an error in a dialog instead of the sign-in page. Both have tests that failed first.
+- Argon2id results match the reference value and Node's own implementation. Time per sign-in on `cato-host` is unknown; measure it in M9.
+- Not tested: a real phone, a real authenticator app scanning the QR code, a screen reader, Firefox or Safari.
 
 ### M4: Lifecycle and SteamCMD
 

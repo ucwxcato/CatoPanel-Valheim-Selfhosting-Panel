@@ -1,13 +1,45 @@
-import { Knot } from "./ui/Knot";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { BrowserRouter, Route, Routes } from "react-router";
+import { InvitePage } from "./access/InvitePage";
+import { People } from "./access/People";
+import { ServerPage } from "./access/ServerPage";
+import { Account } from "./account/Account";
+import { toProblem } from "./api/client";
+import { ToastProvider } from "./app/feedback";
+import { queryClient, useSession } from "./app/session";
+import { Home, Page, Shell } from "./app/Shell";
+import { SignedIn } from "./app/SignedIn";
+import { SignIn } from "./app/SignIn";
+import { Button } from "./ui/Button";
+import { StateView } from "./ui/StateView";
 
-/** Placeholder until sign-in arrives in M3. */
 export function App() {
   return (
-    <main className="grid min-h-dvh place-content-center gap-4 p-5 text-center">
-      <h1 className="font-display text-4xl">CatoPanel</h1>
-      <Knot tone="mead" />
-      <p>The panel is running.</p>
-      <p className="tone-muted">Signing in is not built yet.</p>
-    </main>
+    <QueryClientProvider client={queryClient}>
+      <ToastProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/invite" element={<InvitePage />} />
+            <Route element={<SignedInOnly />}>
+              <Route index element={<Home />} />
+              <Route path="/servers/:serverId" element={<ServerPage />} />
+              <Route path="/people" element={<People />} />
+              <Route path="/account" element={<Account />} />
+              <Route path="*" element={<Page title="Not found"><StateView kind="empty" title="There is no such page">Check the address, or choose a server from the list.</StateView></Page>} />
+            </Route>
+          </Routes>
+        </BrowserRouter>
+      </ToastProvider>
+    </QueryClientProvider>
   );
+}
+
+/** The address stays the same while signing in, so a link to a server still leads there afterwards. */
+function SignedInOnly() {
+  const session = useSession();
+  if (session.isPending) return <main className="signin"><StateView kind="loading" title="Opening the panel" /></main>;
+  if (session.isError && !session.data) {
+    return <main className="signin"><StateView kind="error" title="The panel did not load" action={<Button onClick={() => void session.refetch()}>Try again</Button>}>{toProblem(session.error).title}</StateView></main>;
+  }
+  return session.data ? <SignedIn me={session.data}><Shell /></SignedIn> : <SignIn />;
 }

@@ -14,6 +14,7 @@ data class PanelConfig(
     val server: ServerConfig,
     val database: DatabaseConfig,
     val web: WebConfig,
+    val security: SecurityConfig,
 )
 
 @Serializable
@@ -33,6 +34,10 @@ data class DatabaseConfig(val url: String, val username: String? = null, val pas
 
 @Serializable
 data class WebConfig(val root: String)
+
+/** [keyFile] encrypts stored secrets. It is not in the database, so a leaked database alone does not reveal them. */
+@Serializable
+data class SecurityConfig(val keyFile: String)
 
 class ConfigException(message: String) : Exception(message)
 

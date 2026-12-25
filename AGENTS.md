@@ -19,6 +19,8 @@ CatoPanel is a self-hosted control panel for Valheim dedicated servers on one Li
 | `cato-test` (Ubuntu 24.04, WSL2) | Linux gates; crash, kill and symlink tests | Disposable. Clone inside the Linux filesystem, not `/mnt/x` |
 | `cato-host` (production) | Read-only checks until M9 | **Live servers with real players** |
 
+Stop test servers and build daemons as soon as a test is done, then run `wsl --terminate cato-test`. Do not leave them using the owner's PC.
+
 ### Production rules
 
 - Never run tests on `cato-host`, or start, stop, restart, install, edit or delete anything there, unless the owner approves that specific action.
@@ -39,11 +41,11 @@ CatoPanel is a self-hosted control panel for Valheim dedicated servers on one Li
 | `deploy/` | systemd units, polkit rule, launchers, proxy examples, installer |
 | `testkit/` | Fake Valheim server and fake supervisor |
 
-`host/` and `ctl/` are empty until M3 and M4. `core/` has only `launch/` so far.
+`host/` is empty until M4. `core/` has `launch/` and `access/` so far.
 
 ## Commands
 
-To run the panel locally, build the frontend and copy `deploy/config/dev.example.yaml` to `dev.yaml` in the repository root.
+To run the panel locally, build the frontend and copy `deploy/config/dev.example.yaml` to `dev.yaml` in the repository root. That file says how to make a key and the first account.
 
 ```bash
 ./gradlew check                          # all backend checks
@@ -51,7 +53,7 @@ To run the panel locally, build the frontend and copy `deploy/config/dev.example
 npm --prefix frontend ci
 npm --prefix frontend run check          # types, lint, unit tests
 npm --prefix frontend run build
-npm --prefix frontend run e2e            # browser tests
+npm --prefix frontend run e2e            # browser tests; starts its own panel with made-up people
 npm --prefix frontend run api:generate   # after changing openapi.yaml
 ./gradlew resolveAll --write-locks       # after changing a library version
 ./gradlew :daemon:run --args="--config dev.yaml"

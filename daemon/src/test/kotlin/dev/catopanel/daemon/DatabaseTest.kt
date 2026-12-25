@@ -1,11 +1,25 @@
 package dev.catopanel.daemon
 
 import dev.catopanel.daemon.db.PanelDatabase
-import dev.catopanel.daemon.db.User
-import dev.catopanel.daemon.db.UserRepository
+import dev.catopanel.core.access.Scope
+import dev.catopanel.daemon.db.Grants
+import dev.catopanel.daemon.db.Users
 import dev.catopanel.daemon.db.panelTables
+import dev.catopanel.daemon.http.ProblemException
+import dev.catopanel.daemon.security.Clock
+import dev.catopanel.daemon.security.PasswordHasher
+import dev.catopanel.daemon.service.AccessService
+import dev.catopanel.daemon.service.Actor
+import dev.catopanel.daemon.service.AdminException
+import dev.catopanel.daemon.service.AdminService
+import dev.catopanel.daemon.service.Client
+import dev.catopanel.daemon.service.InviteService
+import dev.catopanel.daemon.service.scopesVersion
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
+import org.jetbrains.exposed.v1.jdbc.deleteAll
 import org.jetbrains.exposed.v1.core.AutoIncColumnType
 import org.jetbrains.exposed.v1.core.Column
 import org.jetbrains.exposed.v1.core.IntegerColumnType
@@ -14,7 +28,6 @@ import org.jetbrains.exposed.v1.core.TextColumnType
 import org.jetbrains.exposed.v1.core.VarCharColumnType
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
@@ -100,14 +113,37 @@ abstract class DatabaseTest {
 
     @Test
     fun `usernames that look the same are one account`() = runBlocking {
-        val users = UserRepository(db)
-        val astrid = User("u-astrid", "Astrid", "hash", null, 1)
-        users.create(astrid)
-        assertEquals(astrid, users.findByUsername(" ASTRID "))
-        assertEquals(astrid, users.findByUsername("Ａstrid"))
-        assertNull(users.findByUsername("bjorn"))
-        assertThrows(Exception::class.java) { runBlocking { users.create(astrid.copy(id = "other", username = "aSTRID")) } }
+        val admin = AdminService(db, PasswordHasher(memoryKb = 64, iterations = 1))
+        admin.createOwner("Astrid", "seven quiet ravens")
+        for (same in listOf("aSTRID", "Ａstrid")) {
+            assertThrows(AdminException::class.java) { runBlocking { admin.createOwner(same, "seven quiet ravens") } }
+        }
         assertTrue(db.isReady())
+    }
+
+    /** Repeated, because a race does not show every time. */
+    @Test
+    fun `two admins removing each other at the same moment leave one`() = runBlocking {
+        val access = AccessService(db, Clock())
+        val version = scopesVersion(setOf(Scope.ADMIN))
+        repeat(25) { round ->
+            db.query { Users.deleteAll(); Grants.deleteAll() }
+            val actors = listOf("a", "b").map { name ->
+                val id = db.query { InviteService.createUser("$name$round", "h", 1).also { AccessService.addGrants(null, it, null, setOf(Scope.ADMIN), 1) } }
+                Actor(id, name, "", "", 0, Client("127.0.0.1", null, "r"))
+            }
+            val results = listOf(actors, actors.reversed()).mapIndexed { i, (me, other) ->
+                async {
+                    runCatching {
+                        if (i == round % 2) access.setGlobalGrants(me, other.userId, version, emptySet()) else access.setDisabled(me, other.userId, true)
+                    }
+                }
+            }.awaitAll()
+            assertEquals(1, results.count { it.isSuccess }, "$results")
+            assertTrue(results.any { it.exceptionOrNull() is ProblemException }, "$results")
+        }
+        db.query { Users.deleteAll() }
+        Unit
     }
 
     private fun Connection.seed() {
@@ -152,8 +188,8 @@ abstract class DatabaseTest {
         c.run("INSERT INTO sessions VALUES ('h1', 'u1', 'c', 1, 1, 1, 2, NULL, NULL)")
         c.run("INSERT INTO audit_events VALUES ('a1', 1, 'u1', 'a', NULL, 's1', 'server.start', NULL, 'OK', '{}', 'r1')")
         c.run("DELETE FROM users WHERE id = 'u1'")
-        fun count(table: String) = c.createStatement().executeQuery("SELECT count(*) FROM $table").rows { it.getString(1) }.single()
-        assertEquals(listOf("0", "0", "1"), listOf("grants", "sessions", "audit_events").map(::count))
+        fun count(table: String, user: String) = c.createStatement().executeQuery("SELECT count(*) FROM $table WHERE $user = 'u1'").rows { it.getString(1) }.single()
+        assertEquals(listOf("0", "0", "1"), listOf(count("grants", "user_id"), count("sessions", "user_id"), count("audit_events", "actor_id")))
         c.rollback()
     }
 

@@ -1,6 +1,7 @@
 package dev.catopanel.daemon
 
 import dev.catopanel.daemon.db.PanelDatabase
+import dev.catopanel.daemon.security.PanelKey
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import org.slf4j.LoggerFactory
@@ -15,8 +16,8 @@ fun main(args: Array<String>) {
         System.err.println("Usage: daemon --config <file>")
         exitProcess(64)
     }
-    val config = try {
-        loadConfig(Path.of(args[1]))
+    val (config, key) = try {
+        loadConfig(Path.of(args[1])).let { it to PanelKey.load(Path.of(it.security.keyFile)) }
     } catch (e: ConfigException) {
         System.err.println(e.message)
         exitProcess(EXIT_CONFIG)
@@ -24,8 +25,9 @@ fun main(args: Array<String>) {
     if (config.server.allowInsecureBind) log.warn("allowInsecureBind is on. Anyone who can reach {} can reach the panel without HTTPS", config.server.bind)
 
     val database = PanelDatabase.open(config.database)
+    val services = Services(database, key)
     Runtime.getRuntime().addShutdownHook(Thread(database::close))
     embeddedServer(Netty, host = config.server.bind, port = config.server.port) {
-        panel(config, database)
+        panel(config, database, services)
     }.start(wait = true)
 }

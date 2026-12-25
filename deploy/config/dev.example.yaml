@@ -1,4 +1,7 @@
-# For local development. Copy to dev.yaml in the repository root, which git ignores.
+# For local development. Copy to dev.yaml in the repository root, which git ignores. Then:
+#   ./gradlew :ctl:installDist
+#   ctl/build/install/ctl/bin/ctl --config dev.yaml create-key
+#   ctl/build/install/ctl/bin/ctl --config dev.yaml create-owner YourName
 server:
   bind: 127.0.0.1
   port: 8420
@@ -7,3 +10,5 @@ database:
   url: jdbc:sqlite:build/dev.db
 web:
   root: frontend/dist
+security:
+  keyFile: build/dev.key
