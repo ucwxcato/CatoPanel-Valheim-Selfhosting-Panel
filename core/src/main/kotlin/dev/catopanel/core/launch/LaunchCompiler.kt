@@ -26,6 +26,14 @@ class LaunchSpec(argv: List<String>, env: Map<String, String>) {
     fun redactedCommand(): String =
         (env.map { (name, value) -> "$name=${quote(value)}" } + redactedArgv.map(::quote)).joinToString(" ")
 
+    /** The same in parts that belong together: each variable, the program, and each flag with its values. */
+    fun redactedParts(): List<String> {
+        val parts = env.mapTo(mutableListOf()) { (name, value) -> "$name=${quote(value)}" }
+        // Validation keeps values from starting with a dash, so only flags do.
+        for ((i, arg) in redactedArgv.withIndex()) if (i < 2 || arg.startsWith("-")) parts += quote(arg) else parts[parts.lastIndex] += " " + quote(arg)
+        return parts
+    }
+
     override fun toString() = "LaunchSpec(${redactedCommand()})"
     override fun equals(other: Any?) = other is LaunchSpec && other.argv == argv && other.env == env
     override fun hashCode() = 31 * argv.hashCode() + env.hashCode()

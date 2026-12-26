@@ -71,6 +71,25 @@ class LaunchReviewTest {
     }
 
     @Test
+    fun `the shown command splits into parts that keep each flag with its values`() {
+        val spec = ready(VANILLA.copy(worldRules = managed)).spec
+        val parts = spec.redactedParts()
+        assertEquals(spec.redactedCommand(), parts.joinToString(" "))
+        assertTrue(parts.containsAll(listOf("SteamAppId=892970", "./valheim_server.x86_64", "-name 'Cato'\\''s Hall'", "-password ********", "-modifier raids none", "-resetmodifiers")), "$parts")
+    }
+
+    @Test
+    fun `finds worlds of both kinds and skips the game's own backups`() {
+        val found = worldsIn(
+            mapOf(
+                "Midgard" to true, "Old.fwl" to false, "Old.db" to false, "Half.db" to false, "Both" to true, "Both.fwl" to false, "Both.db" to false,
+                "Old.fwl.old" to false, "notes.txt" to false, "Old_backup_auto-20261224.fwl" to false, "Midgard_backup_auto-1" to true,
+            ),
+        )
+        assertEquals(mapOf("Midgard" to WorldFormat.CURRENT, "Old" to WorldFormat.LEGACY, "Half" to WorldFormat.LEGACY, "Both" to WorldFormat.CURRENT), found)
+    }
+
+    @Test
     fun `stored settings that do not match exactly are refused`() {
         val json = SettingsJson.encode(VANILLA.copy(worldRules = managed))
         fun code(text: String): String {

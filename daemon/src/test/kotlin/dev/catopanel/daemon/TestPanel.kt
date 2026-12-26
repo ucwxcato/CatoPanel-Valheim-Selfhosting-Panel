@@ -55,7 +55,7 @@ const val ORIGIN = "http://localhost"
 const val PASSWORD = "seven quiet ravens"
 
 /** A whole panel on a new SQLite database, with a clock the test moves and cheap password hashing. */
-class TestPanel(dir: Path, private val realTime: Boolean = false) : AutoCloseable {
+class TestPanel(dir: Path, private val realTime: Boolean = false, private val pace: Pace = if (realTime) Pace() else QUICK) : AutoCloseable {
     var now = if (realTime) System.currentTimeMillis() else 1_800_000_000_000L
     val slept = mutableListOf<Long>()
     val db = PanelDatabase.open(DatabaseConfig("jdbc:sqlite:${dir.resolve("api.db")}"))
@@ -73,7 +73,7 @@ class TestPanel(dir: Path, private val realTime: Boolean = false) : AutoCloseabl
         paths, systemd, object : Resources by systemd { override fun host() = systemd.host().let { it.copy(diskFree = freeDisk ?: it.diskFree) } },
         packages, { PlainFiles(paths.servers, it) }, { it == busyPort }, { bootId },
     )
-    private fun newServices() = Services(db, key, host(), hasher, clock, if (realTime) Pace() else QUICK)
+    private fun newServices() = Services(db, key, host(), hasher, clock, pace)
     var services = newServices()
         private set
     lateinit var routes: RoutingRoot
@@ -103,6 +103,7 @@ class TestPanel(dir: Path, private val realTime: Boolean = false) : AutoCloseabl
             it[desiredState] = "STOPPED"
             it[installState] = "INSTALLED"
             it[draftRevision] = 1
+            it[appliedRevision] = 1
             it[createdAt] = now
         }
         val port = 2456 + 2 * ServerPorts.selectAll().count().toInt()

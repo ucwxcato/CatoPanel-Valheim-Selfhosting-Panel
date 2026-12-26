@@ -570,6 +570,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/servers/{serverId}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        get: operations["getSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/servers/{serverId}/settings/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * @description Changes nothing about the server yet. `If-Match` holds the `revision` the edit is based on.
+         *     Saving what already applies removes the draft.
+         */
+        put: operations["saveSettingsDraft"];
+        post?: never;
+        /** @description Goes back to the settings that apply. */
+        delete: operations["discardSettingsDraft"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/servers/{serverId}/settings/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewSettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/servers/{serverId}/settings/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Makes the draft the server's settings. They are used from the next start or restart made in the
+         *     panel. Refused with `PREVIEW_STALE` if anything differs from what was reviewed.
+         */
+        post: operations["applySettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/servers/{serverId}/settings/reveal-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Recorded in the activity log. */
+        post: operations["revealPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/servers/{serverId}/stats": {
         parameters: {
             query?: never;
@@ -772,7 +872,7 @@ export interface components {
          * @description Something to tell the user that the state alone does not say.
          * @enum {string}
          */
-        ServerNotice: "READINESS_UNKNOWN" | "STOPPED_UNEXPECTEDLY" | "UNSAFE_STOP" | "LAUNCH_FILE_DAMAGED" | "FILES_IN_USE" | "CROSSPLAY_LIBRARY_MISSING" | "PACK_MISSING" | "GAME_UPDATED";
+        ServerNotice: "READINESS_UNKNOWN" | "STOPPED_UNEXPECTEDLY" | "UNSAFE_STOP" | "LAUNCH_FILE_DAMAGED" | "FILES_IN_USE" | "CROSSPLAY_LIBRARY_MISSING" | "PACK_MISSING" | "GAME_UPDATED" | "SETTING_REFUSED";
         /** @description World, port, runner and crossplay are absent if the saved settings cannot be read. */
         ServerDetail: {
             id: string;
@@ -803,6 +903,10 @@ export interface components {
             lastSaveAt?: components["schemas"]["EpochMillis"];
             players: components["schemas"]["PlayersOnline"];
             operation?: components["schemas"]["Operation"];
+            /** @description Changed settings wait to be reviewed and applied. */
+            draft: boolean;
+            /** @description The server runs with other settings than the ones that apply. */
+            restartRequired: boolean;
         };
         /** @description Worked out from the log, so an estimate. */
         PlayersOnline: {
@@ -863,6 +967,75 @@ export interface components {
         };
         ConsoleLines: {
             lines: components["schemas"]["ConsoleLine"][];
+        };
+        WorldRules: {
+            /** @enum {string} */
+            preset: "normal" | "casual" | "easy" | "hard" | "hardcore" | "immersive" | "hammer";
+            /** @description Values that replace the preset's. The names and values are in DEVPLAN section 5. */
+            modifiers: {
+                [key: string]: string;
+            };
+            keys: string[];
+        };
+        /** @description If `worldRules` is absent, the world keeps the rules saved in it. */
+        ServerSettings: {
+            name: string;
+            world: string;
+            port: number;
+            /** @description Shown in the game's server list. */
+            public: boolean;
+            crossplay: boolean;
+            /** @description Only used with crossplay. If absent, the server's ID. */
+            instanceId?: string;
+            saveIntervalSeconds: number;
+            backups: number;
+            backupShortSeconds: number;
+            backupLongSeconds: number;
+            worldRules?: components["schemas"]["WorldRules"];
+            /** @description Never in an answer. Absent in a draft to keep the one it has. */
+            password?: string;
+            /** @enum {string} */
+            runner: "VANILLA" | "BEPINEX";
+        };
+        SettingsView: {
+            /** @description Send back in If-Match when changing the draft. */
+            revision: number;
+            applied?: components["schemas"]["ServerSettings"];
+            draft: components["schemas"]["ServerSettings"];
+            /** @description The draft has not been applied. */
+            hasDraft: boolean;
+            /** @description The draft has another password. */
+            passwordChanged: boolean;
+            /** @description Who saved the draft last. */
+            editedBy?: string;
+            editedAt: components["schemas"]["EpochMillis"];
+            /** @description Worlds already in the server's save folder. */
+            worlds: string[];
+            /** @enum {string} */
+            bepInEx: "NOT_INSTALLED" | "UNRECOGNISED" | "READY";
+        };
+        SettingsPreview: {
+            revision: number;
+            /** @description Send it back to apply exactly this. */
+            previewHash: string;
+            changes: {
+                field: string;
+                before?: string;
+                after?: string;
+            }[];
+            /** @description The launch command in parts, each with its value. The password is masked. */
+            command: string[];
+            previousCommand: string[];
+            impacts: ("RESTART" | "CONNECTIVITY" | "WORLD" | "WORLD_CONVERSION")[];
+            warnings: string[];
+            /** @description The server's name must be typed to apply this. */
+            confirmName: boolean;
+            editedBy?: string;
+            editedAt: components["schemas"]["EpochMillis"];
+        };
+        RevealedPassword: {
+            password: string;
+            draftPassword?: string;
         };
         CreateServer: {
             name: string;
@@ -1957,6 +2130,202 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    getSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What applies now and the draft. The password is in neither. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsView"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    saveSettingsDraft: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["Csrf"];
+                /** @description The `version` the change is based on. A newer one gives 409. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerSettings"];
+            };
+        };
+        responses: {
+            /** @description The settings as they are now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsView"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
+        };
+    };
+    discardSettingsDraft: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["Csrf"];
+                /** @description The `version` the change is based on. A newer one gives 409. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings as they are now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsView"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
+        };
+    };
+    previewSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["Csrf"];
+            };
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    revision: number;
+                };
+            };
+        };
+        responses: {
+            /** @description What applying the draft would do. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsPreview"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    applySettings: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["Csrf"];
+            };
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    revision: number;
+                    previewHash: string;
+                    /** @description The server's name, if the preview asked for it. */
+                    confirmName?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The settings as they are now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsView"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
+        };
+    };
+    revealPassword: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["Csrf"];
+            };
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The password players use, and the one in the draft if that is another one. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevealedPassword"];
+                };
             };
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];

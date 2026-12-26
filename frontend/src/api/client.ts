@@ -14,6 +14,9 @@ export type Operation = Schemas["Operation"];
 export type ServerNotice = Schemas["ServerNotice"];
 export type Stats = Schemas["Stats"];
 export type StatsUpdate = Schemas["StatsUpdate"];
+export type ServerSettings = Schemas["ServerSettings"];
+export type SettingsView = Schemas["SettingsView"];
+export type SettingsPreview = Schemas["SettingsPreview"];
 export type ConsoleLines = Schemas["ConsoleLines"];
 
 export class ProblemError extends Error {

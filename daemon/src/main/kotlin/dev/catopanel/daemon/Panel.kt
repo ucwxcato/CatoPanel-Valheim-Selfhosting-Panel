@@ -9,6 +9,7 @@ import dev.catopanel.daemon.http.healthRoutes
 import dev.catopanel.daemon.http.installProblems
 import dev.catopanel.daemon.http.installSecurityHeaders
 import dev.catopanel.daemon.http.serverRoutes
+import dev.catopanel.daemon.http.settingsRoutes
 import dev.catopanel.daemon.http.webApp
 import dev.catopanel.daemon.security.Clock
 import dev.catopanel.daemon.security.PanelKey
@@ -18,6 +19,7 @@ import dev.catopanel.daemon.servers.HostSystem
 import dev.catopanel.daemon.servers.Lifecycle
 import dev.catopanel.daemon.servers.Monitor
 import dev.catopanel.daemon.servers.Pace
+import dev.catopanel.daemon.servers.SettingsService
 import dev.catopanel.daemon.service.AccessService
 import dev.catopanel.daemon.service.AuthService
 import dev.catopanel.daemon.service.InviteService
@@ -62,6 +64,7 @@ class Services(
     val requests = RateLimiter(300, 60_000, clock)
     val monitor = Monitor(database, key, host, clock, pace)
     val lifecycle = Lifecycle(database, key, clock, host, monitor, scope)
+    val settings = SettingsService(database, key, clock, host, monitor)
     val streams = Streams()
 
     /** Starts watching the servers. The web side can answer before this has finished. */
@@ -95,6 +98,7 @@ fun Application.panel(config: PanelConfig, database: PanelDatabase, services: Se
             authRoutes(api, services.auth)
             accessRoutes(api, services)
             serverRoutes(api, services)
+            settingsRoutes(api, services.settings)
         }
         webApp(Path.of(config.web.root))
     }

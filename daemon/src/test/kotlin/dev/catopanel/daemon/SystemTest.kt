@@ -3,6 +3,8 @@ package dev.catopanel.daemon
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -79,9 +81,9 @@ class SystemTest {
         csrf = json(answer).at("me")!!.text("csrfToken")
     }
 
-    private fun call(method: String, path: String, body: String? = null, api: String = "/api/v1"): HttpResponse<String> = http.send(
+    private fun call(method: String, path: String, body: String? = null, api: String = "/api/v1", ifMatch: String? = null): HttpResponse<String> = http.send(
         HttpRequest.newBuilder(URI("$base$api$path")).header("Origin", "http://localhost:8420").header("Cookie", cookie.ifEmpty { "x=y" }).header("X-CSRF-Token", csrf.ifEmpty { "x" })
-            .header("Content-Type", "application/json").method(method, body?.let(HttpRequest.BodyPublishers::ofString) ?: HttpRequest.BodyPublishers.noBody()).build(),
+            .header("Content-Type", "application/json").apply { if (ifMatch != null) header("If-Match", ifMatch) }.method(method, body?.let(HttpRequest.BodyPublishers::ofString) ?: HttpRequest.BodyPublishers.noBody()).build(),
         HttpResponse.BodyHandlers.ofString(),
     )
     private fun json(answer: HttpResponse<String>): JsonElement = Json.parseToJsonElement(answer.body())
@@ -156,6 +158,55 @@ class SystemTest {
         assertEquals((1..50).map { "while away $it" }, texts.filter { it.startsWith("while") })
         assertEquals(lines.size, lines.toSet().size)
         assertFalse("GAP" in texts)
+    }
+
+    @Test
+    fun `the process runs with exactly what was applied, and only after a restart from the panel`() {
+        fun argv(id: String) = Path.of("/proc/${show(id, "MainPID")}/cmdline").readText().removeSuffix("\u0000").split('\u0000')
+            .dropWhile { it != "./valheim_server.x86_64" } // The pretend game is a script, so its shell comes first.
+        fun compiled(id: String) = Path.of("/srv/catopanel/launch/$id.launch").readText().split('\u0000').filter { it.startsWith("A:") }.map { it.drop(2) }
+        val id = running()
+        val before = argv(id)
+        assertEquals(compiled(id), before)
+        bash("runuser -u valheim -- bash -c 'umask 007; mkdir -p /srv/catopanel/servers/$id/save/worlds_local; touch /srv/catopanel/servers/$id/save/worlds_local/Oldgard.fwl'")
+
+        val view = json(call("GET", "/servers/$id/settings"))
+        assertTrue("Oldgard" in view.at("worlds").toString(), "the panel can see worlds the game made")
+        val name = "Björn's \$(touch /tmp/pwned) `id` & co; * %n"
+        val secret = "p\$HOME 'x' \\ wört"
+        val body = JsonObject((view.at("draft") as JsonObject) + mapOf(
+            "name" to JsonPrimitive(name), "world" to JsonPrimitive("Old Gard 2"), "password" to JsonPrimitive(secret), "crossplay" to JsonPrimitive(true),
+            "worldRules" to Json.parseToJsonElement("""{"preset":"hard","modifiers":{"raids":"none"},"keys":["nomap"]}"""),
+        ))
+        val saved = call("PUT", "/servers/$id/settings/draft", body.toString(), ifMatch = view.text("revision"))
+        assertEquals(200, saved.statusCode(), saved.body())
+        val revision = json(saved).text("revision")
+        val preview = call("POST", "/servers/$id/settings/preview", """{"revision":$revision}""")
+        val confirm = Json.encodeToString(detail(id).text("name"))
+        val applied = call("POST", "/servers/$id/settings/apply", """{"revision":$revision,"previewHash":"${json(preview).text("previewHash")}","confirmName":$confirm}""")
+        assertEquals(200, applied.statusCode(), applied.body())
+        wait("the badge") { detail(id).text("restartRequired") == "true" }
+
+        // A crash is not a decision to use the new settings.
+        val pid = show(id, "MainPID")
+        bash("kill -9 $pid")
+        wait("the new process") { show(id, "MainPID") !in listOf("0", pid) && state(id) == "RUNNING" }
+        assertEquals(before, argv(id))
+        assertEquals("true", detail(id).text("restartRequired"))
+
+        assertEquals("202", act(id, "restart"))
+        waitForEnd(id)
+        waitFor(id, "RUNNING")
+        val after = argv(id)
+        assertEquals(compiled(id), after)
+        assertEquals(name, after[after.indexOf("-name") + 1])
+        assertEquals(secret, after[after.indexOf("-password") + 1])
+        assertEquals("Old Gard 2", after[after.indexOf("-world") + 1])
+        assertEquals(listOf("-resetmodifiers", "-preset", "hard", "-modifier", "raids", "none", "-setkey", "nomap"), after.drop(after.indexOf("-resetmodifiers")).take(8))
+        assertFalse(Path.of("/tmp/pwned").exists())
+        wait("the badge to go") { detail(id).text("restartRequired") == "false" }
+        val said = listOf(saved, preview, applied, call("GET", "/servers/$id/settings"), call("GET", "/servers/$id")).joinToString { it.body() } + bash("journalctl -u catopanel --no-pager -o cat")
+        for (hidden in listOf(secret, "wört", "longships")) assertFalse(hidden in said, hidden)
     }
 
     @Test
@@ -329,9 +380,9 @@ class SystemTest {
         val measured = bash("top -b -d 5 -n 2 -p ${load.pid()} | tail -1 | awk '{print \$9}'").toDouble()
         val last = (json(call("GET", "/servers/$id/stats")).at("samples") as JsonArray).last()
         val shown = last.text("cpuPercent").toDouble()
-        load.destroy()
-        assertTrue(shown in measured * 0.9..measured * 1.1, "top $measured, panel $shown")
         val anon = Files.readAllLines(Path.of("/sys/fs/cgroup$group/memory.stat")).first { it.startsWith("anon ") }.substringAfter(' ').toLong()
+        load.destroy() // Only now, because its memory counts too.
+        assertTrue(shown in measured * 0.9..measured * 1.1, "top $measured, panel $shown")
         assertTrue(last.text("memoryBytes").toLong() in (anon * 0.9).toLong()..(anon * 1.1).toLong(), "kernel $anon, panel ${last.text("memoryBytes")}")
         assertEquals(pid, show(id, "MainPID"))
     }

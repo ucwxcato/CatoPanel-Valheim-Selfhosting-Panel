@@ -51,6 +51,9 @@ class ServerRuntime(val id: String, host: HostSystem) {
 
     @Volatile var record: ServerRecord? = null
     @Volatile var gameBuild: String? = null
+
+    /** A start now would use something else than the last one did. */
+    @Volatile var changedSinceStart = false
     @Volatile var status: UnitStatus? = null
     @Volatile var operation: Operation? = null
 
@@ -127,7 +130,11 @@ class Monitor(private val db: PanelDatabase, private val key: PanelKey, private 
 
     /** Call after changing anything about the server in the database or on disk. */
     suspend fun reload(runtime: ServerRuntime) = withContext(Dispatchers.IO) {
-        val record = db.query { loadRecord(runtime.id, key) } ?: throw notFound()
+        val (record, mods) = db.query { loadRecord(runtime.id, key) to modFingerprint(runtime.id) }
+        if (record == null) throw notFound()
+        runtime.changedSinceStart = record.lastStart?.let { last ->
+            last.mods != mods || record.settings?.let { host.specOf(runtime.id, it) }?.let { key.hmac(it.sha256) } != last.launchHmac
+        } == true
         runtime.record = record
         runtime.operation = record.lastOperation
         runtime.gameBuild = manifest(runtime.id)?.build
@@ -190,6 +197,8 @@ class Monitor(private val db: PanelDatabase, private val key: PanelKey, private 
                 !current -> PlayersView()
                 else -> PlayersView(facts.online.count, facts.online.players?.map { PlayerView(it.name, it.since) })
             },
+            record.draftRevision != record.appliedRevision,
+            status != null && !status.ended && runtime.changedSinceStart,
             runtime.operation?.view(installing?.phase, installing?.percent),
         )
         states.update { it + (record.id to (record.name to seen.state.name)) }

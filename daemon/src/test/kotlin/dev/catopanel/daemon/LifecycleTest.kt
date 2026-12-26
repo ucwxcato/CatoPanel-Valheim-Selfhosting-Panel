@@ -217,6 +217,20 @@ class LifecycleTest {
     }
 
     @Test
+    fun `shows each step of a stop at once, not at the next look at all servers`() {
+        TestPanel(dir.resolve("slow").also(Files::createDirectories), pace = dev.catopanel.daemon.servers.Pace(units = 60_000, logs = 10, settle = 10, afterStart = 10)).use { slow ->
+            slow.test {
+                val owner = owner()
+                val id = running(owner)
+                systemd.stopTakesMs = 500
+                assertEquals("202", owner.act(id, "stop"))
+                live(id) { it.state == "STOPPING" }
+                live(id) { it.state == "STOPPED" }
+            }
+        }
+    }
+
+    @Test
     fun `a server that ignores the stop can be killed while it is stopping`() = panel.test {
         val owner = owner()
         val id = running(owner)

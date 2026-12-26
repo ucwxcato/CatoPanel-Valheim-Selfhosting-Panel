@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Navigate, NavLink, useParams } from "react-router";
 import { Access } from "../access/Access";
 import { api, toProblem, unwrap, type ServerDetail, type Stats, type StatsUpdate } from "../api/client";
@@ -8,6 +8,7 @@ import { useEvents } from "../app/live";
 import { can, useMe } from "../app/session";
 import { TwoFactorHint } from "../app/Shell";
 import { Console } from "../console/Console";
+import { Settings } from "../settings/Settings";
 import { Button } from "../ui/Button";
 import { Knot } from "../ui/Knot";
 import { Notice } from "../ui/Notice";
@@ -55,8 +56,12 @@ function Live({ server, tab }: { server: ServerDetail; tab: string | undefined }
       stats: (data) => client.setQueryData<Stats>(["server", id, "stats"], (old) => addSample(old, data as StatsUpdate)),
     };
   }, [client, id]));
-  const mayAccess = can(me, "server.users.view", id);
-  if (tab !== undefined && !(tab === "access" && mayAccess)) return <Navigate to={`/servers/${id}`} replace />;
+  const [dock, setDock] = useState<HTMLElement | null>(null);
+  const tabs = [
+    ...(can(me, "server.settings.view", id) ? [["settings", "Settings"] as const] : []),
+    ...(can(me, "server.users.view", id) ? [["access", "Access"] as const] : []),
+  ];
+  if (tab !== undefined && !tabs.some(([name]) => name === tab)) return <Navigate to={`/servers/${id}`} replace />;
   return (
     <div className="server-page">
       <header className="lintel">
@@ -64,23 +69,30 @@ function Live({ server, tab }: { server: ServerDetail; tab: string | undefined }
         <div className="head">
           <div className="grid gap-1">
             <h1 className="font-display text-3xl">{server.name}</h1>
-            <div aria-live="polite"><ServerStateMark state={server.state} /></div>
+            <div aria-live="polite" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <ServerStateMark state={server.state} />
+              {server.restartRequired && <span className="tag tag-warn">Restart required</span>}
+              {server.draft && <span className="tag">Draft</span>}
+            </div>
           </div>
           <Lifecycle server={server} />
         </div>
-        {mayAccess && (
+        {tabs.length > 0 && (
           <nav className="tabs" aria-label="Server pages">
             <NavLink className="tab" to={`/servers/${id}`} end>Overview</NavLink>
-            <NavLink className="tab" to={`/servers/${id}/access`}>Access</NavLink>
+            {tabs.map(([name, label]) => <NavLink key={name} className="tab" to={`/servers/${id}/${name}`}>{label}</NavLink>)}
           </nav>
         )}
       </header>
       <div className="page">
         {!connected && <Notice kind="warning">The connection to the panel is lost, so this page may be out of date. The game server is not affected. Trying again.</Notice>}
         <TwoFactorHint />
-        {tab === "access" ? <Access serverId={id} /> : <Overview server={server} />}
+        {tab === "access" ? <Access serverId={id} /> : tab === "settings" ? <Settings server={server} dock={dock} /> : <Overview server={server} />}
       </div>
-      {can(me, "server.console.view", id) && <Console serverId={id} state={server.state} />}
+      <div className="dock">
+        <div ref={setDock} />
+        {can(me, "server.console.view", id) && <Console serverId={id} state={server.state} />}
+      </div>
     </div>
   );
 }

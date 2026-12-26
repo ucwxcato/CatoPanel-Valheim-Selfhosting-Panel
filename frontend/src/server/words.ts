@@ -10,6 +10,7 @@ export const NOTICES: Record<ServerNotice, { kind: "warning" | "error"; text: st
   CROSSPLAY_LIBRARY_MISSING: { kind: "error", text: "Crossplay does not work, because the machine lacks a library it needs. Install libpulse0 and restart the server." },
   PACK_MISSING: { kind: "error", text: "BepInEx is not installed, so this server cannot start with mods." },
   GAME_UPDATED: { kind: "warning", text: "Valheim was updated since the last start. Mods may not fit the new version yet." },
+  SETTING_REFUSED: { kind: "warning", text: "The game did not understand one of its settings and ignored it. Search the console for \"Could not parse\"." },
 };
 
 const STEPS: Record<string, string> = {

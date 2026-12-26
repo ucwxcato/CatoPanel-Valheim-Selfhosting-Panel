@@ -1,6 +1,6 @@
 # CatoPanel: Development Plan
 
-> **Status:** M0 is done: results are in [evidence/m0/RESULTS.md](evidence/m0/RESULTS.md). M1 to M4 are built, except that CI has not run on GitHub yet. Settings, files, mods and the installer are still to come.
+> **Status:** M0 is done: results are in [evidence/m0/RESULTS.md](evidence/m0/RESULTS.md). M1 to M5 are built, except that CI has not run on GitHub yet. Files, mods and the installer are still to come.
 >
 > **Purpose:** Let an owner and their invited sub-admins run modded or vanilla Valheim dedicated servers on one Linux host, without hand-editing launch commands.
 >
@@ -111,7 +111,7 @@ Exposed 1.x lives under `org.jetbrains.exposed.v1.*`. Pre-1.0 examples with `org
 
 1. **First run:** root runs the installer, then creates the owner from the CLI. There is no web setup page to race for.
 2. **Create a server:** name, world, ports, password, and *Install BepInEx* (on by default). The panel checks port conflicts, creates directories, runs SteamCMD with live progress, then installs the newest BepInEx pack.
-3. **Change a setting:** edits save as a draft. *Review* shows a field diff, the exact command and its warnings. *Apply* writes the launch file. A badge stays until the server restarts.
+3. **Change a setting:** edits save as a draft. *Review* shows a field diff, the exact command and its warnings. *Apply* makes the draft the server's settings. They are used at the next start from the panel, and a badge stays until then.
 4. **Add a mod:** paste a Thunderstore reference or upload a zip. The panel shows a plan with dependencies, files, conflicts and client requirement. Confirm to install.
 5. **Invite a sub-admin:** pick a role preset, adjust permissions, copy a one-time link. The friend opens it and sets a password. Two-factor is offered, with a clear *Not now*.
 
@@ -173,7 +173,7 @@ The panel should feel like a lamplit hall at night: roasted browns, parchment te
 
 | Badge | Condition |
 |---|---|
-| **Draft** | Draft revision is newer than the applied revision |
+| **Draft** | The draft and the applied revision are not the same |
 | **Restart required** | Applied launch hash, mod fingerprint or config fingerprint differs from the values captured at last start |
 | **Update required** | The last install is incomplete |
 | **Changed on disk** | A managed file's hash differs from the last hash the panel recorded |
@@ -334,7 +334,7 @@ identity -> network -> save options -> -resetmodifiers -> -preset -> -modifier (
 - `-resetmodifiers` must come first. Placed later, it wipes the flags before it.
 - Leaving `Managed` for `Unmanaged` keeps the last rules in the world. The UI says so.
 - Preset contents for the UI come from the table in the M0 results.
-- After start, scan the log for `Could not parse` and show any match as a settings error.
+- After start, scan the log for `Could not parse` and show any match as a notice (`SETTING_REFUSED`).
 
 ### Validation
 
@@ -423,9 +423,11 @@ exec env "${envs[@]}" "${argv[@]}"
 
 ### Preview and apply
 
-1. `PUT …/settings/draft` saves with the expected revision.
-2. `POST …/settings/preview` returns a field diff, redacted old/new command, runner, warnings, impacts and a `previewHash`.
-3. `POST …/settings/apply` sends the revision, `previewHash` and any acknowledgements. The server recompiles and rejects a mismatch with `409`.
+1. `PUT …/settings/draft` saves with the expected revision in `If-Match`. Every save is a new revision; numbers are never reused. A draft equal to the applied settings leaves no draft. `DELETE …/settings/draft` goes back to the applied settings, including the password.
+2. `POST …/settings/preview` returns a field diff, redacted old/new command, warnings, impacts and a `previewHash`.
+3. `POST …/settings/apply` sends the revision, `previewHash` and, where the table asks for it, the server's name as `confirmName`. The server recompiles and rejects a mismatch with `409 PREVIEW_STALE`.
+
+**Applying changes only the database. The launch file is written at each start from the panel.** So when systemd restarts a crashed server, it comes back with the settings it had, not with ones nobody has started it with yet. A server without an applied revision (an import, M9) cannot start until its settings are reviewed and applied.
 
 | Impact | Triggered by | Confirmation |
 |---|---|---|
@@ -919,8 +921,8 @@ Base path `/api/v1`. JSON only, except uploads. Errors use `application/problem+
 | `POST /servers/{id}/actions/{start,stop,restart,kill}` | matching scope | `202` |
 | `POST /servers/{id}/install` | `server.install` | Body `mode: update`, `repair` or `pack` (BepInEx only) |
 | `POST /servers/{id}/install/vanilla` | `server.settings.edit` | Run without mods, offered when the pack is missing or the game changed |
-| `GET /servers/{id}/settings` | `server.settings.view` | Draft and applied; password masked |
-| `PUT /servers/{id}/settings/draft` | `server.settings.edit` | |
+| `GET /servers/{id}/settings` | `server.settings.view` | Draft and applied, without the password. Also the worlds on disk and the state of the pack |
+| `PUT, DELETE /servers/{id}/settings/draft` | `server.settings.edit` | Save or discard. Needs `If-Match` |
 | `POST /servers/{id}/settings/{preview,apply}` | `server.settings.edit` | Section 5 |
 | `POST /servers/{id}/settings/reveal-password` | `server.secrets.view` | Audited, `no-store` |
 | `GET, PUT /servers/{id}/lists/{admin,permitted,banned}` | `server.lists.*` | Structured or raw body |
@@ -946,7 +948,7 @@ Base path `/api/v1`. JSON only, except uploads. Errors use `application/problem+
 | `GET /audit`, `/servers/{id}/audit` | `audit.view`; `server.audit.view` | Cursor paging |
 | `GET /healthz`, `/readyz` | loopback | No sensitive detail |
 
-Changing the settings password without `server.secrets.view` is allowed: it is write-only. A masked value in a draft means "unchanged".
+Changing the settings password without `server.secrets.view` is allowed: it is write-only. Answers never contain it, and a draft sent without one keeps the password as it is.
 
 ### SSE
 
@@ -1142,7 +1144,8 @@ panel.example.com {
 | Preset placed after modifiers | Impossible by construction; golden and property tests | U |
 | Quotes, `$()`, newlines in names | Literal argument or validation error, never executed | U, L |
 | Preview goes stale before apply | `409`, new preview required | I |
-| Launch file missing or damaged | Exit 64/65, no restart loop; re-apply offered | L |
+| Server crashes after apply, before a restart | Comes back with the old settings; badge stays | L |
+| Launch file missing or damaged | Exit 64/65, no restart loop; the next start from the panel writes it again | L |
 | SteamCMD interrupted, disk full or lock held | Start blocked, raw error shown, repair offered | I, L |
 | SteamCMD exits 0 with partial files | Manifest and binary checks mark it failed | I |
 | Game update breaks BepInEx | Warning and a Vanilla start option | M |
@@ -1336,9 +1339,9 @@ systemctl show -p MainPID catopanel-server@<id>; systemctl restart catopanel; sy
 
 ### M5: Settings workflow
 
-- [ ] Draft, preview and apply endpoints with revision, HMAC and acknowledgement checks.
-- [ ] Settings forms, review screen, badges and password reveal.
-- [ ] **Accept:** the running process's `/proc/<pid>/cmdline` equals the applied `argv`; a stale preview is refused; no password in API responses, audit rows or panel logs.
+- [x] Draft, preview and apply endpoints with revision, HMAC and acknowledgement checks.
+- [x] Settings forms, review screen, badges and password reveal.
+- [x] **Accept:** the running process's `/proc/<pid>/cmdline` equals the applied `argv`; a stale preview is refused; no password in API responses, audit rows or panel logs. Results: [evidence/m5/RESULTS.md](evidence/m5/RESULTS.md).
 
 ```bash
 ./gradlew :daemon:test --tests '*Settings*' --tests '*Redaction*'

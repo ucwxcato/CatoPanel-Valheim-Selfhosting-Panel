@@ -14,9 +14,14 @@ fun main() {
         for (project in listOf("desktop", "phone")) {
             val hall = if (project == "desktop") "desktophall1" else "phonehall001"
             panel.server(hall, "The $project hall")
+            // Changed by the settings tests while others use the hall.
+            val forge = if (project == "desktop") "desktopforge" else "phoneforge01"
+            panel.server(forge, "The $project forge")
             panel.user("owner-$project", setOf(Scope.ADMIN))
             panel.user("manager-$project", servers = mapOf(hall to RolePreset.OPERATOR.scopes + setOf(Scope.SERVER_USERS_VIEW, Scope.SERVER_USERS_MANAGE)))
             panel.user("viewer-$project", servers = mapOf(hall to RolePreset.VIEWER.scopes))
+            panel.user("smith-$project", servers = mapOf(forge to RolePreset.MANAGER.scopes))
+            panel.user("keeper-$project", servers = mapOf(forge to RolePreset.OPERATOR.scopes + Scope.SERVER_SECRETS_VIEW))
             panel.user("leaver-$project", servers = mapOf(hall to RolePreset.MODERATOR.scopes))
             panel.user("phoneless-$project")
         }

@@ -41,6 +41,8 @@ data class ServerDetail(
     val packVersion: String? = null,
     val lastSaveAt: Long? = null,
     val players: PlayersView,
+    val draft: Boolean,
+    val restartRequired: Boolean,
     val operation: OperationView? = null,
 )
 

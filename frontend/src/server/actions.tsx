@@ -114,6 +114,22 @@ export function InstallFixes({ server }: { server: ServerDetail }) {
   );
 }
 
+/** For a server that was made without mods. */
+export function InstallPack({ server }: { server: ServerDetail }) {
+  const me = useMe();
+  const act = useAct(server);
+  const install = useForm(() => act.install("pack"));
+  const reason = !can(me, "server.install", server.id) ? NOT_ALLOWED : isOff(server) || isActive(server) ? undefined : "Stop the server first.";
+  return (
+    <div className="grid justify-items-start gap-2">
+      <p>BepInEx, which loads the mods, is not installed on this server.</p>
+      <Button busy={install.busy || isActive(server)} unavailable={reason} onClick={() => void install.run()}>Install BepInEx</Button>
+      {server.operation?.kind === "INSTALL" && server.operation.state === "FAILED" && <p className="field-error" role="alert">{server.operation.message}</p>}
+      <FormProblem problem={install.problem} />
+    </div>
+  );
+}
+
 const INSTALLS: Record<InstallMode, { button: string; title: string; text: string; word: string }> = {
   update: { button: "Update Valheim", title: "Update Valheim?", text: "Gets the newest version from Steam. Players need the same version, and mods may not work until their authors update them. Your world is not changed.", word: "Update Valheim" },
   repair: { button: "Repair game files", title: "Repair the game files?", text: "Checks every file against Steam and downloads what is missing or changed. This can also bring a newer version. Your world, settings and mods stay.", word: "Repair files" },

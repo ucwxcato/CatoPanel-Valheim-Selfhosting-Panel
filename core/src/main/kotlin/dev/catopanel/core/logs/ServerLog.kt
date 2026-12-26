@@ -20,6 +20,8 @@ data class LogFacts(
     val bepInExVersion: String? = null,
     /** Crossplay cannot work without a system library that is missing. */
     val crossplayLibraryMissing: Boolean = false,
+    /** The game did not understand a value it was started with. It only says so here and goes on without it. */
+    val settingRefused: Boolean = false,
     val lastSaveAt: Long? = null,
     val shuttingDown: Boolean = false,
     val online: PlayersOnline = PlayersOnline(0, emptyList()),
@@ -79,6 +81,7 @@ class ServerLog(private val zone: ZoneId) {
                 facts = facts.copy(shuttingDown = true, joinCode = null)
                 players()
             }
+            text.startsWith("Could not parse ") -> facts = facts.copy(settingRefused = true)
             text.startsWith("World save (5/5) done") -> facts = facts.copy(lastSaveAt = at)
             text == "Server: New peer connected,sending global keys" -> admitted()
             text.startsWith("Player connection lost server ") -> playFabLost()

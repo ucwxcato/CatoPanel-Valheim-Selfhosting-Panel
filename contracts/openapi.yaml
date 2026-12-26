@@ -18,6 +18,7 @@ tags:
   - name: auth
   - name: access
   - name: servers
+  - name: settings
   - name: streams
 
 paths:
@@ -688,6 +689,130 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/settings:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    get:
+      operationId: getSettings
+      tags: [settings]
+      x-scope: server.settings.view
+      responses:
+        "200":
+          description: What applies now and the draft. The password is in neither.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SettingsView" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/settings/draft:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    put:
+      operationId: saveSettingsDraft
+      tags: [settings]
+      x-scope: server.settings.edit
+      description: |
+        Changes nothing about the server yet. `If-Match` holds the `revision` the edit is based on.
+        Saving what already applies removes the draft.
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServerSettings" }
+      responses: &settingsResponses
+        "200":
+          description: The settings as they are now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SettingsView" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "428": { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: discardSettingsDraft
+      tags: [settings]
+      x-scope: server.settings.edit
+      description: Goes back to the settings that apply.
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+        - $ref: "#/components/parameters/IfMatch"
+      responses: *settingsResponses
+  /servers/{serverId}/settings/preview:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    post:
+      operationId: previewSettings
+      tags: [settings]
+      x-scope: server.settings.edit
+      parameters: [{ $ref: "#/components/parameters/Csrf" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision]
+              properties:
+                revision: { type: integer }
+      responses:
+        "200":
+          description: What applying the draft would do.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SettingsPreview" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/settings/apply:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    post:
+      operationId: applySettings
+      tags: [settings]
+      x-scope: server.settings.edit
+      description: |
+        Makes the draft the server's settings. They are used from the next start or restart made in the
+        panel. Refused with `PREVIEW_STALE` if anything differs from what was reviewed.
+      parameters: [{ $ref: "#/components/parameters/Csrf" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, previewHash]
+              properties:
+                revision: { type: integer }
+                previewHash: { type: string }
+                confirmName: { type: string, description: "The server's name, if the preview asked for it." }
+      responses: *settingsResponses
+  /servers/{serverId}/settings/reveal-password:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    post:
+      operationId: revealPassword
+      tags: [settings]
+      x-scope: server.secrets.view
+      x-recent-sign-in: true
+      description: Recorded in the activity log.
+      parameters: [{ $ref: "#/components/parameters/Csrf" }]
+      responses:
+        "200":
+          description: The password players use, and the one in the draft if that is another one.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RevealedPassword" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
   /servers/{serverId}/stats:
     parameters: [{ $ref: "#/components/parameters/ServerId" }]
     get:
@@ -973,12 +1098,12 @@ components:
     ServerNotice:
       type: string
       description: Something to tell the user that the state alone does not say.
-      enum: [READINESS_UNKNOWN, STOPPED_UNEXPECTEDLY, UNSAFE_STOP, LAUNCH_FILE_DAMAGED, FILES_IN_USE, CROSSPLAY_LIBRARY_MISSING, PACK_MISSING, GAME_UPDATED]
+      enum: [READINESS_UNKNOWN, STOPPED_UNEXPECTEDLY, UNSAFE_STOP, LAUNCH_FILE_DAMAGED, FILES_IN_USE, CROSSPLAY_LIBRARY_MISSING, PACK_MISSING, GAME_UPDATED, SETTING_REFUSED]
     ServerDetail:
       type: object
       additionalProperties: false
       description: World, port, runner and crossplay are absent if the saved settings cannot be read.
-      required: [id, name, state, createdAt, desired, notices, restarts, players]
+      required: [id, name, state, createdAt, desired, notices, restarts, players, draft, restartRequired]
       properties:
         id: { type: string }
         name: { type: string }
@@ -999,6 +1124,8 @@ components:
         lastSaveAt: { $ref: "#/components/schemas/EpochMillis" }
         players: { $ref: "#/components/schemas/PlayersOnline" }
         operation: { $ref: "#/components/schemas/Operation" }
+        draft: { type: boolean, description: Changed settings wait to be reviewed and applied. }
+        restartRequired: { type: boolean, description: The server runs with other settings than the ones that apply. }
     PlayersOnline:
       type: object
       additionalProperties: false
@@ -1067,6 +1194,85 @@ components:
       required: [lines]
       properties:
         lines: { type: array, items: { $ref: "#/components/schemas/ConsoleLine" } }
+    WorldRules:
+      type: object
+      additionalProperties: false
+      required: [preset, modifiers, keys]
+      properties:
+        preset: { type: string, enum: [normal, casual, easy, hard, hardcore, immersive, hammer] }
+        modifiers:
+          type: object
+          additionalProperties: { type: string }
+          description: Values that replace the preset's. The names and values are in DEVPLAN section 5.
+        keys: { type: array, items: { type: string } }
+    ServerSettings:
+      type: object
+      additionalProperties: false
+      description: "If `worldRules` is absent, the world keeps the rules saved in it."
+      required: [name, world, port, public, crossplay, saveIntervalSeconds, backups, backupShortSeconds, backupLongSeconds, runner]
+      properties:
+        name: { type: string }
+        world: { type: string }
+        port: { type: integer }
+        public: { type: boolean, description: Shown in the game's server list. }
+        crossplay: { type: boolean }
+        instanceId: { type: string, description: "Only used with crossplay. If absent, the server's ID." }
+        saveIntervalSeconds: { type: integer }
+        backups: { type: integer }
+        backupShortSeconds: { type: integer }
+        backupLongSeconds: { type: integer }
+        worldRules: { $ref: "#/components/schemas/WorldRules" }
+        password: { type: string, writeOnly: true, description: Never in an answer. Absent in a draft to keep the one it has. }
+        runner: { type: string, enum: [VANILLA, BEPINEX] }
+    SettingsView:
+      type: object
+      additionalProperties: false
+      required: [revision, draft, hasDraft, passwordChanged, editedAt, worlds, bepInEx]
+      properties:
+        revision: { type: integer, description: Send back in If-Match when changing the draft. }
+        applied: { $ref: "#/components/schemas/ServerSettings" }
+        draft: { $ref: "#/components/schemas/ServerSettings" }
+        hasDraft: { type: boolean, description: The draft has not been applied. }
+        passwordChanged: { type: boolean, description: The draft has another password. }
+        editedBy: { type: string, description: Who saved the draft last. }
+        editedAt: { $ref: "#/components/schemas/EpochMillis" }
+        worlds:
+          type: array
+          description: Worlds already in the server's save folder.
+          items: { type: string }
+        bepInEx: { type: string, enum: [NOT_INSTALLED, UNRECOGNISED, READY] }
+    SettingsPreview:
+      type: object
+      additionalProperties: false
+      required: [revision, previewHash, changes, command, previousCommand, impacts, warnings, confirmName, editedAt]
+      properties:
+        revision: { type: integer }
+        previewHash: { type: string, description: Send it back to apply exactly this. }
+        changes:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            description: The password is masked on both sides. A side is absent if the setting was not there.
+            required: [field]
+            properties:
+              field: { type: string }
+              before: { type: string }
+              after: { type: string }
+        command: { type: array, items: { type: string }, description: "The launch command in parts, each with its value. The password is masked." }
+        previousCommand: { type: array, items: { type: string } }
+        impacts: { type: array, items: { type: string, enum: [RESTART, CONNECTIVITY, WORLD, WORLD_CONVERSION] } }
+        warnings: { type: array, items: { type: string } }
+        confirmName: { type: boolean, description: "The server's name must be typed to apply this." }
+        editedBy: { type: string }
+        editedAt: { $ref: "#/components/schemas/EpochMillis" }
+    RevealedPassword:
+      type: object
+      additionalProperties: false
+      required: [password]
+      properties:
+        password: { type: string }
+        draftPassword: { type: string }
     CreateServer:
       type: object
       additionalProperties: false

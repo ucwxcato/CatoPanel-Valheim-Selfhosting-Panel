@@ -32,7 +32,6 @@ import dev.catopanel.daemon.http.ProblemException
 import dev.catopanel.daemon.security.Clock
 import dev.catopanel.daemon.security.PanelKey
 import dev.catopanel.daemon.security.randomBytes
-import dev.catopanel.daemon.security.sha256Hex
 import dev.catopanel.daemon.service.AccessService
 import dev.catopanel.daemon.service.Actor
 import dev.catopanel.daemon.service.AuditOutcome
@@ -50,7 +49,6 @@ import dev.catopanel.host.logs.LogPosition
 import dev.catopanel.host.mods.InstalledPack
 import dev.catopanel.host.mods.ModProblem
 import dev.catopanel.host.mods.PackInstaller
-import dev.catopanel.host.supervisor.ServerUnit
 import dev.catopanel.host.supervisor.SupervisorException
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CancellationException
@@ -62,7 +60,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
-import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
@@ -116,9 +113,9 @@ class Lifecycle(
         val operation = db.query {
             val used = ServerPorts.selectAll().map { it[ServerPorts.port] }.toSet()
             // The pack comes later, so check everything else as if it were there.
-            val checked = LaunchCompiler.compile(settings, InstallFacts(id, serversRoot(), BepInExState.READY, used))
+            val checked = LaunchCompiler.compile(settings, InstallFacts(id, host.serversRoot(), BepInExState.READY, used))
             if (checked is CompileResult.Invalid) {
-                throw ProblemException(HttpStatusCode.BadRequest, "INVALID_INPUT", "Check the marked fields.", checked.errors.reversed().associate { it.field to it.message })
+                throw checked.problem()
             }
             val now = clock.now()
             Servers.insert {
@@ -127,6 +124,7 @@ class Lifecycle(
                 it[desiredState] = DesiredState.STOPPED.name
                 it[installState] = InstallState.INSTALLING.name
                 it[draftRevision] = 1
+                it[appliedRevision] = 1
                 it[createdAt] = now
             }
             for (number in listOf(settings.port, settings.port + 1)) ServerPorts.insert {
@@ -223,7 +221,6 @@ class Lifecycle(
         return request(actor, serverId, OperationKind.INSTALL, idempotencyKey, null, OperationDetail(idempotencyKey, mode.name, before = before.name)) { runtime ->
             requireStopped(runtime, "Stop the server first. Its files cannot change while it runs.")
             if (mode == InstallMode.PACK) {
-                if (runtime.record?.settings?.runner != Runner.BEPINEX) throw conflict("RUNNER_IS_VANILLA", "This server is set to run without mods.")
                 if (before != InstallState.INSTALLED && before != InstallState.PACK_FAILED) throw conflict("NOT_INSTALLED", "Install the game first.")
             } else requireDiskSpace()
         }
@@ -238,10 +235,13 @@ class Lifecycle(
             val record = loadRecord(serverId, key) ?: throw notFound()
             val settings = record.settings ?: throw unreadable()
             val now = clock.now()
-            val next = (liveServer(serverId) ?: throw notFound())[Servers.draftRevision] + 1
+            val next = nextRevision(serverId)
             saveSettings(serverId, next, settings.copy(runner = Runner.VANILLA), key, actor.userId, now)
+            // Someone's draft stays, but must not bring the mods back unnoticed.
+            val draft = if (record.draftRevision == record.appliedRevision) null else loadSettings(serverId, record.draftRevision, key)
+            if (draft != null) saveSettings(serverId, next + 1, draft.settings.copy(runner = Runner.VANILLA), key, draft.authorId, now)
             Servers.update({ Servers.id eq serverId }) {
-                it[draftRevision] = next
+                it[draftRevision] = if (draft == null) next else next + 1
                 it[appliedRevision] = next
                 if (record.install == InstallState.PACK_FAILED) it[installState] = InstallState.INSTALLED.name
             }
@@ -280,9 +280,6 @@ class Lifecycle(
 
     // ---- checks ----
 
-    private fun serversRoot() = host.paths.servers.toString().replace('\\', '/')
-    private fun unreadable() = conflict("SETTINGS_UNREADABLE", "The saved settings of this server cannot be read.")
-
     private fun requireDiskSpace() {
         val free = freeDiskBytes() ?: return
         if (free < host.minFreeDiskBytes) {
@@ -307,6 +304,7 @@ class Lifecycle(
             InstallState.FAILED -> throw conflict("NOT_INSTALLED", "The last install did not finish. Repair the game files first.")
             InstallState.NOT_INSTALLED, InstallState.INSTALLING -> throw conflict("NOT_INSTALLED", "The game is not installed yet.")
         }
+        if (record.appliedRevision == null) throw conflict("SETTINGS_NOT_APPLIED", "Review and apply the server's settings first.")
         when (val compiled = compile(runtime)) {
             null -> throw unreadable()
             is CompileResult.Invalid -> throw conflict("SETTINGS_INVALID", compiled.errors.first().message)
@@ -321,8 +319,8 @@ class Lifecycle(
     /** Null if the settings cannot be read. */
     private suspend fun compile(runtime: ServerRuntime): CompileResult? {
         val settings = runtime.record?.settings ?: return null
-        val others = db.query { ServerPorts.selectAll().where { ServerPorts.serverId neq runtime.id }.map { it[ServerPorts.port] }.toSet() }
-        return LaunchCompiler.compile(settings, InstallFacts(runtime.id, serversRoot(), PackInstaller.state(host.files(runtime.id)), others))
+        val others = db.query { portsOfOthers(runtime.id) }
+        return LaunchCompiler.compile(settings, InstallFacts(runtime.id, host.serversRoot(), PackInstaller.state(host.files(runtime.id)), others))
     }
 
     private fun supervised(block: () -> Unit) = try {
@@ -387,15 +385,21 @@ class Lifecycle(
     private suspend fun desired(serverId: String) = db.query { liveServer(serverId)?.get(Servers.desiredState)?.let(DesiredState::valueOf) }
     private suspend fun setInstall(serverId: String, state: InstallState) = db.query { Servers.update({ Servers.id eq serverId }) { it[installState] = state.name } }
 
-    /** Waits until systemd has nothing left to do for the unit. */
-    private suspend fun settled(unit: ServerUnit, done: (UnitStatus) -> Boolean): UnitStatus {
+    /** Waits until systemd has nothing left to do for the server. Everyone who watches sees each step at once. */
+    private suspend fun settled(runtime: ServerRuntime, done: (UnitStatus) -> Boolean): UnitStatus = settled({ monitor.ask(runtime) }, done)
+
+    private suspend fun steamSettled(runtime: ServerRuntime): UnitStatus = settled({
+        try {
+            host.supervisor.status(listOf(runtime.steamUnit))[runtime.steamUnit]
+        } catch (e: SupervisorException) {
+            log.warn(e.message)
+            null
+        }
+    }) { it.ended }
+
+    private suspend fun settled(ask: () -> UnitStatus?, done: (UnitStatus) -> Boolean): UnitStatus {
         while (true) {
-            val status = try {
-                host.supervisor.status(listOf(unit))[unit]
-            } catch (e: SupervisorException) {
-                log.warn(e.message)
-                null
-            }
+            val status = ask()
             if (status != null && done(status)) return status
             delay(pace.settle)
         }
@@ -404,7 +408,7 @@ class Lifecycle(
     // ---- start and stop ----
 
     private suspend fun doStart(runtime: ServerRuntime, operation: Operation): String? {
-        val asked = settled(runtime.unit) { !it.jobPending }
+        val asked = settled(runtime) { !it.jobPending }
         phase(runtime, operation, Phase.STARTING)
         // Running already: the panel was restarted after it had asked for the start.
         if (asked.ended) {
@@ -413,10 +417,10 @@ class Lifecycle(
             host.supervisor.resetFailed(runtime.unit)
             host.supervisor.start(runtime.unit)
         }
-        val first = settled(runtime.unit) { !it.jobPending && (it.activity != UnitActivity.ACTIVATING || it.waitingToRestart) }
+        val first = settled(runtime) { !it.jobPending && (it.activity != UnitActivity.ACTIVATING || it.waitingToRestart) }
         // The launcher checks its file and lock only after systemd has called it a success.
         if (first.activity == UnitActivity.ACTIVE) delay(pace.afterStart)
-        val status = settled(runtime.unit) { true }
+        val status = settled(runtime) { true }
         if (status.activity == UnitActivity.ACTIVE) return null
         failed(
             when (status.exitCode) {
@@ -433,19 +437,19 @@ class Lifecycle(
         replaceFile(host.paths.launchFile(runtime.id), content, "rw-r-----")
         val record = checkNotNull(runtime.record)
         db.query {
-            val mods = Mods.selectAll().where { Mods.serverId eq runtime.id }.map { "${it[Mods.packageKey]} ${it[Mods.version]} ${it[Mods.state]}" }.sorted()
+            val mods = modFingerprint(runtime.id)
             LaunchSnapshots.insert {
                 it[id] = UUID.randomUUID().toString()
                 it[serverId] = runtime.id
-                it[revision] = record.revision
+                it[revision] = checkNotNull(record.appliedRevision)
                 it[launchHmac] = key.hmac(spec.sha256)
                 it[redactedJson] = PanelJson.encodeToString(StartRecord(spec.redactedCommand(), runtime.gameBuild))
-                it[modFingerprint] = sha256Hex(mods.joinToString("\n"))
+                it[modFingerprint] = mods
                 it[configFingerprint] = "" // Filled in once the panel can edit configs (M6).
                 it[startedAt] = clock.now()
             }
-            Servers.update({ Servers.id eq runtime.id }) { it[appliedRevision] = record.revision }
         }
+        monitor.reload(runtime)
     }
 
     private suspend fun doStop(runtime: ServerRuntime, operation: Operation): String? {
@@ -453,7 +457,7 @@ class Lifecycle(
         // Always, because this also cancels a restart that systemd is waiting to do.
         host.supervisor.stop(runtime.unit)
         if (operation.kind == OperationKind.KILL) host.supervisor.kill(runtime.unit)
-        val status = settled(runtime.unit) { it.ended }
+        val status = settled(runtime) { it.ended }
         if (operation.kind == OperationKind.KILL) return "The server was killed. Changes since its last save are lost."
         if (status.activity == UnitActivity.FAILED && status.result == "timeout") return "The server did not end in time and was killed. Changes since its last save may be lost."
         return null
@@ -471,8 +475,7 @@ class Lifecycle(
         if (mode != InstallMode.PACK && (operation.phase == null || operation.phase == Phase.GAME)) installGame(runtime, operation, mode)
 
         val settings = runtime.record?.settings ?: failed("The saved settings of this server cannot be read.")
-        val wantsPack = settings.runner == Runner.BEPINEX
-        if (wantsPack && (mode == InstallMode.PACK || PackInstaller.state(files) != BepInExState.READY)) {
+        if (mode == InstallMode.PACK || settings.runner == Runner.BEPINEX && PackInstaller.state(files) != BepInExState.READY) {
             phase(runtime, operation, Phase.PACK)
             installPack(runtime)
         }
@@ -492,7 +495,7 @@ class Lifecycle(
                 host.supervisor.resetFailed(runtime.steamUnit)
                 host.supervisor.start(runtime.steamUnit)
             }
-            val status = settled(runtime.steamUnit) { it.ended }
+            val status = steamSettled(runtime)
             runtime.steam.poll(clock.now())
             val detail = checkNotNull(runtime.operation).detail
             val output = SteamOutput().apply { runtime.steam.from(LogPosition(detail.logGeneration ?: 0, detail.logOffset ?: 0)).forEach(::line) }
@@ -534,8 +537,10 @@ class Lifecycle(
     private suspend fun packMissing(runtime: ServerRuntime, reason: String): Nothing {
         // A failed update may have left the old pack whole. Then nothing is missing.
         val usable = PackInstaller.state(host.files(runtime.id)) == BepInExState.READY
-        setInstall(runtime.id, if (usable) InstallState.INSTALLED else InstallState.PACK_FAILED)
+        val needed = runtime.record?.settings?.runner == Runner.BEPINEX
+        setInstall(runtime.id, if (usable || !needed) InstallState.INSTALLED else InstallState.PACK_FAILED)
         if (usable) failed("$reason The BepInEx pack that was there is still in place.")
+        if (!needed) failed(reason)
         throw Ended(OperationState.NEEDS_ATTENTION, "$reason The game is installed, but BepInEx is not.")
     }
 

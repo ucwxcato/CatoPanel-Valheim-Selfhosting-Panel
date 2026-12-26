@@ -139,6 +139,16 @@ enum class WorldFormat {
     LEGACY,
 }
 
+/** Finds the worlds among the names in `worlds_local`. The value says whether it is a folder, which worlds are since 1.0. */
+fun worldsIn(entries: Map<String, Boolean>): Map<String, WorldFormat> = buildMap {
+    for ((name, folder) in entries) {
+        val world = if (folder) name else name.removeSuffix(".fwl").removeSuffix(".db").takeIf { it != name } ?: continue
+        if ("_backup_" in world) continue // Made by the game itself.
+        // Both kinds may be there after a conversion. The game loads the folder.
+        if (folder) put(world, WorldFormat.CURRENT) else putIfAbsent(world, WorldFormat.LEGACY)
+    }
+}
+
 /** [field] uses the settings JSON names. [message] is shown to users and never holds the password. */
 data class SettingsIssue(val field: String, val code: String, val message: String)
 

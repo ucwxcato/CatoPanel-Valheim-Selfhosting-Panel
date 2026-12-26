@@ -59,6 +59,9 @@ enum class Notice {
 
     /** The game changed since the last start, so mods may not fit it yet. */
     GAME_UPDATED,
+
+    /** The game ignored one of its settings. */
+    SETTING_REFUSED,
 }
 
 data class Observed(val state: ServerState, val notices: Set<Notice> = emptySet())
@@ -96,6 +99,7 @@ fun observe(install: InstallState, desired: DesiredState, unit: UnitStatus?, log
             if (unit.exitCode == 75) add(Notice.FILES_IN_USE)
         }
         if (live && thisRun && log.crossplayLibraryMissing) add(Notice.CROSSPLAY_LIBRARY_MISSING)
+        if (live && thisRun && log.settingRefused) add(Notice.SETTING_REFUSED)
     }
     return Observed(state, notices)
 }
