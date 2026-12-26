@@ -118,6 +118,52 @@ class SystemTest {
     private fun running(options: String = "") = create(options).also { assertEquals("202", act(it, "start")); waitFor(it, "RUNNING"); waitForEnd(it) }
 
     @Test
+    fun `OpenSSH can move files and do nothing else`() {
+        val id = running()
+        val folder = Files.createTempDirectory("sftp-test")
+        val password = json(call("POST", "/servers/$id/sftp/password")).text("password")
+        fun ask(answer: String) = folder.resolve("ask").writeText("#!/bin/sh\necho '$answer'\n").let { bash("chmod 700 $folder/ask") }
+        val options = "-o BatchMode=no -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=$folder/known -o NumberOfPasswordPrompts=1 -o ConnectTimeout=10"
+        val env = "cd $folder; export SSH_ASKPASS=$folder/ask SSH_ASKPASS_REQUIRE=force;"
+        val to = "Owner.$id@127.0.0.1"
+        fun sftp(vararg lines: String) = bash("$env printf '%s\n' ${lines.joinToString(" ") { "'$it'" }} | sftp $options -P 5658 -b - $to 2>&1")
+        ask(password)
+
+        bash("head -c 30000000 /dev/urandom > $folder/big.txt; head -c 9000000 $folder/big.txt > $folder/part.txt")
+        val config = "/game/BepInEx/config"
+        bash("runuser -u catopanel -- mkdir -p -m 2770 /srv/catopanel/servers/$id$config")
+        val listed = sftp("ls /", "cd $config", "put big.txt", "put part.txt rest.txt", "reput big.txt rest.txt", "get big.txt back.txt", "mkdir sub", "rename rest.txt sub/rest.txt", "ls -l sub")
+        assertTrue("/mods-disabled" in listed && "30000000" in listed, listed)
+        bash("cmp $folder/big.txt $folder/back.txt; cmp $folder/big.txt /srv/catopanel/servers/$id$config/sub/rest.txt")
+        assertEquals("catopanel valheim", bash("stat -c '%U %G' /srv/catopanel/servers/$id$config/big.txt"))
+        bash("runuser -u valheim -- cat /srv/catopanel/servers/$id$config/big.txt >/dev/null")
+        assertTrue(runCatching { sftp("rmdir $config/sub") }.isFailure)
+        sftp("rm $config/sub/rest.txt", "rmdir $config/sub", "rm $config/big.txt")
+        assertTrue(runCatching { sftp("put part.txt /save/worlds_local/x.db") }.isFailure, "the server runs")
+
+        // A link that a mod has planted.
+        bash("ln -s /etc /srv/catopanel/servers/$id$config/out")
+        assertFalse("passwd" in sftp("ls $config/out/"))
+        for (line in listOf("get $config/out/passwd stolen", "put part.txt $config/out/x", "ln -s /etc $config/in", "ln $config/a $config/b")) assertTrue(runCatching { sftp(line) }.isFailure, line)
+        assertFalse(folder.resolve("stolen").exists())
+        sftp("rm $config/out")
+
+        for (command in listOf("ssh $options -p 5658 $to id", "ssh $options -p 5658 $to </dev/null", "scp -O $options -P 5658 part.txt $to:$config/", "ssh $options -p 5658 -W 127.0.0.1:8420 $to </dev/null", "ssh $options -o ExitOnForwardFailure=yes -p 5658 -N -R 19999:127.0.0.1:22 $to")) {
+            val result = runCatching { sh("timeout", "15", "bash", "-c", "$env $command 2>&1") }
+            assertTrue(result.isFailure, "$command: ${result.getOrNull()}")
+        }
+        ask(PASSWORD)
+        assertTrue(runCatching { sftp("ls") }.isFailure, "the account password")
+        assertEquals("catopanel 600", bash("stat -c '%U %a' /var/lib/catopanel/sftp_host_key"))
+        val shown = json(call("GET", "/servers/$id/sftp")).text("fingerprint")
+        assertTrue(shown in bash("ssh-keygen -lf $folder/known"), shown)
+        assertFalse(password in bash("journalctl -u catopanel --no-pager -o cat"))
+        assertEquals("", bash("ls /srv/catopanel/staging"))
+        folder.toFile().deleteRecursively()
+        act(id, "stop")
+    }
+
+    @Test
     fun `folders and files have the owners the two users need`() {
         val id = running()
         assertEquals("catopanel valheim 2770", bash("stat -c '%U %G %a' /srv/catopanel/servers/$id"))

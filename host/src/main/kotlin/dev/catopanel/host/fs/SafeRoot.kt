@@ -5,6 +5,8 @@ import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.nio.file.FileSystemException
+import java.nio.channels.SeekableByteChannel
+import java.nio.file.DirectoryNotEmptyException
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.NoSuchFileException
@@ -103,16 +105,32 @@ class SafeRoot(private val servers: Path, private val id: String, private val st
         return inFolder(parts.dropLast(1)) { copy(it, parts, out, maxBytes) } ?: false
     }
 
-    private fun copy(folder: SecureDirectoryStream<Path>, parts: List<String>, out: OutputStream, maxBytes: Long): Boolean {
+    override fun open(path: String): SeekableByteChannel? {
+        val parts = ServerFiles.parts(path)
+        return inFolder(parts.dropLast(1)) { open(it, parts, ordinary(it, parts.last()) ?: return@inFolder null) }
+    }
+
+    private fun open(folder: SecureDirectoryStream<Path>, parts: List<String>, before: PosixFileAttributes): SeekableByteChannel {
         val name = parts.last()
         // Before opening: opening a pipe would wait forever.
-        val before = ordinary(folder, name) ?: return false
         if (before.isDirectory) throw FileRefused("\"$name\" is a folder.")
-        if (before.size() > maxBytes) throw FileRefused("\"$name\" is too large.")
         onlyName(parts, before.fileKey())
-        folder.newByteChannel(Path.of(name), setOf(READ, NOFOLLOW_LINKS)).use { channel ->
+        val channel = folder.newByteChannel(Path.of(name), setOf(READ, NOFOLLOW_LINKS))
+        try {
             // Between the look and the opening it may have been replaced by a second name of a file elsewhere.
             if (attributes(folder, name)?.fileKey() != before.fileKey()) throw FileRefused("\"$name\" was replaced while it was read.")
+            return channel
+        } catch (e: Exception) {
+            channel.close()
+            throw e
+        }
+    }
+
+    private fun copy(folder: SecureDirectoryStream<Path>, parts: List<String>, out: OutputStream, maxBytes: Long): Boolean {
+        val name = parts.last()
+        val before = ordinary(folder, name) ?: return false
+        if (before.size() > maxBytes) throw FileRefused("\"$name\" is too large.")
+        open(folder, parts, before).use { channel ->
             val buffer = ByteBuffer.allocate(64 * 1024)
             var total = 0L
             while (channel.read(buffer) >= 0) {
@@ -189,6 +207,17 @@ class SafeRoot(private val servers: Path, private val id: String, private val st
     override fun delete(path: String) {
         val parts = ServerFiles.parts(path)
         inFolder(parts.dropLast(1)) { delete(it, parts.last()) }
+    }
+
+    override fun deleteEmptyFolder(path: String) {
+        val parts = ServerFiles.parts(path)
+        try {
+            inFolder(parts.dropLast(1)) { it.deleteDirectory(Path.of(parts.last())) }
+        } catch (_: DirectoryNotEmptyException) {
+            throw FileRefused("This folder is not empty.")
+        } catch (_: NoSuchFileException) {
+            throw FileRefused("The folder is not there any more.")
+        }
     }
 
     override fun deleteAll() = open(servers).use { delete(it, id) }

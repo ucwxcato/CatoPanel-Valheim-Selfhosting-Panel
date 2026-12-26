@@ -36,6 +36,7 @@ server: { publicOrigin: "http://localhost:8420" }
 database: { url: "jdbc:sqlite:/var/lib/catopanel/panel.db" }
 web: { root: /usr/lib/catopanel/web }
 security: { keyFile: /etc/catopanel/secret.key }
+sftp: { enabled: true }
 YAML
 [[ -d $repo/frontend/dist ]] && cp -r "$repo/frontend/dist" /usr/lib/catopanel/web
 export JAVA_HOME=/opt/catopanel-jdk

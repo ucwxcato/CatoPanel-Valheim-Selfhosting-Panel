@@ -10,7 +10,8 @@ import java.nio.file.Path
 
 /** Each browser project gets its own people, because both run at once and change them. */
 fun main() {
-    val panel = TestPanel(Files.createTempDirectory("catopanel-e2e"), realTime = true)
+    val folder = Files.createTempDirectory("catopanel-e2e")
+    val panel = TestPanel(folder, realTime = true, sftp = SftpConfig(enabled = true, bind = "127.0.0.1", port = 0, publicHost = "panel.example.com", hostKeyFile = "$folder/host_key"))
     runBlocking {
         for (project in listOf("desktop", "phone")) {
             val hall = if (project == "desktop") "desktophall1" else "phonehall001"

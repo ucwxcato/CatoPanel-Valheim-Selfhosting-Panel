@@ -1,7 +1,10 @@
 // Pure logic only: no Ktor, database, file or process access.
 plugins { alias(libs.plugins.kotlin.serialization) }
 
-dependencies { implementation(libs.serialization.json) }
+dependencies {
+    implementation(libs.serialization.json)
+    testImplementation(project(":testkit"))
+}
 
 tasks.test {
     val fixtures = rootProject.layout.projectDirectory.dir("contracts/fixtures")

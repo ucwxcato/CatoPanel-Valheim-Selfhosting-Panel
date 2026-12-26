@@ -10,6 +10,7 @@ import { StateView } from "../ui/StateView";
 import { TextField } from "../ui/TextField";
 import { inFolder, nameOf, nameProblem, parentOf, sizeText } from "./helpers";
 import { downloadUrl, FileView } from "./FileView";
+import { SftpDialog } from "./Sftp";
 
 /** Rendering thousands of rows is slow, and nobody reads them. */
 const FIRST_ROWS = 300;
@@ -19,6 +20,8 @@ export function Files({ server }: { server: ServerDetail }) {
   const open = params.get("open");
   const folder = open ? parentOf(open) : (params.get("in") ?? "");
   const parts = folder ? folder.split("/") : [];
+  const me = useMe();
+  const [connecting, setConnecting] = useState(false);
   const client = useQueryClient();
   // What may be changed depends on whether the server runs, and mods write their settings when it stops. It counts as stopped only once the action has finished.
   const { id, state, operation } = server;
@@ -31,14 +34,18 @@ export function Files({ server }: { server: ServerDetail }) {
   }, [client, id, moment]);
   return (
     <section className="panel grid gap-4" aria-label="Files">
-      <nav className="crumbs" aria-label="Folder">
-        <Link to="?">{server.name}</Link>
-        {parts.map((part, index) => {
-          const path = parts.slice(0, index + 1).join("/");
-          return <span key={path}>/ <Link to={`?in=${encodeURIComponent(path)}`}>{part}</Link></span>;
-        })}
-        {open && <span>/ <b>{nameOf(open)}</b></span>}
-      </nav>
+      <div className="flex flex-wrap items-center gap-2">
+        <nav className="crumbs mr-auto" aria-label="Folder">
+          <Link to="?">{server.name}</Link>
+          {parts.map((part, index) => {
+            const path = parts.slice(0, index + 1).join("/");
+            return <span key={path}>/ <Link to={`?in=${encodeURIComponent(path)}`}>{part}</Link></span>;
+          })}
+          {open && <span>/ <b>{nameOf(open)}</b></span>}
+        </nav>
+        {can(me, "server.sftp", id) && <Button onClick={() => setConnecting(true)}>Connect with SFTP</Button>}
+      </div>
+      {connecting && <SftpDialog server={server} onClose={() => setConnecting(false)} />}
       {open ? <FileView key={open} server={server} path={open} /> : <Folder key={folder} server={server} path={folder} />}
     </section>
   );

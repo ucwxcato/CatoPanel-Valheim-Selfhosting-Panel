@@ -7,6 +7,8 @@
   </appender>
   <!-- Logs failed SQL together with its values, which can be secrets. Our own code logs the failure. -->
   <logger name="Exposed" level="OFF"/>
+  <!-- Anyone can connect to the SFTP port and send nonsense. Our own code logs what matters. -->
+  <logger name="org.apache.sshd" level="ERROR"/>
   <root level="${LOG_LEVEL:-INFO}">
     <appender-ref ref="STDOUT"/>
   </root>

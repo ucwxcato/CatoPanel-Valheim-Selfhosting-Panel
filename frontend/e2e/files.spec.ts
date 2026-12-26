@@ -90,3 +90,37 @@ test("someone who may only look can open files but not change them", async ({ br
   await expect(editor).toContainText("{}");
   await expect(page.getByRole("button", { name: "Save file" })).toHaveCount(0);
 });
+
+test("shows how to connect with SFTP, and the password only once", async ({ browser, page }, { project }) => {
+  await open(browser, page, `owner-${project.name}`, `/servers/${storeId(project.name)}/files`);
+  const button = page.getByRole("button", { name: "Connect with SFTP" });
+  await button.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Host", { exact: true })).toHaveValue("panel.example.com");
+  await expect(dialog.getByLabel("Username")).toHaveValue(`owner-${project.name}.${storeId(project.name)}`);
+  await expect(dialog.getByText(/SHA256:/)).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "Open in SFTP app" })).toHaveAttribute("href", new RegExp(`^sftp://owner-${project.name}\\.${storeId(project.name)}@panel\\.example\\.com:\\d+/$`));
+  await dialog.getByRole("button", { name: "Create password" }).click();
+  const password = dialog.getByLabel("Password", { exact: true });
+  await expect(password).toHaveValue(/^[A-Za-z2-9]{32}$/);
+  const first = await password.inputValue();
+  await noSidewaysScroll(page);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/sftp-${project.name}.png` });
+  await dialog.getByRole("button", { name: "Replace password" }).click();
+  await expect(password).not.toHaveValue(first);
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(button).toBeFocused();
+
+  await button.click();
+  await expect(dialog.getByText(/You already have one/)).toBeVisible();
+  await expect(password).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Remove password" }).click();
+  await expect(dialog.getByRole("button", { name: "Create password" })).toBeVisible();
+  await expect(dialog.getByText(/You already have one/)).toHaveCount(0);
+});
+
+test("does not offer SFTP without its permission", async ({ browser, page }, { project }) => {
+  await open(browser, page, `reader-${project.name}`, `/servers/${storeId(project.name)}/files`);
+  await expect(page.getByRole("link", { name: "game/" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Connect with SFTP" })).toHaveCount(0);
+});

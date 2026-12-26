@@ -8,6 +8,7 @@ import dev.catopanel.host.fs.Listed
 import dev.catopanel.host.fs.ServerFiles
 import dev.catopanel.host.fs.deleteTree
 import java.io.OutputStream
+import java.nio.channels.SeekableByteChannel
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
@@ -36,6 +37,7 @@ class PlainFiles(servers: Path, id: String) : ServerFiles {
 
     override fun read(path: String, maxBytes: Int): ByteArray? = file(path)?.readBytes()?.also { if (it.size > maxBytes) throw FileRefused("This file is too large.") }
     override fun copyTo(path: String, out: OutputStream): Boolean = file(path)?.let { Files.copy(it, out) } != null
+    override fun open(path: String): SeekableByteChannel? = file(path)?.let { Files.newByteChannel(it) }
     private fun file(path: String) = at(path).takeIf { it.exists() }?.also { if (it.isDirectory()) throw FileRefused("This is a folder.") }
     override fun makeFolder(path: String) { Files.createDirectories(at(path)) }
     override fun move(from: String, to: String) {
@@ -55,5 +57,9 @@ class PlainFiles(servers: Path, id: String) : ServerFiles {
         Files.move(prepared, at(path), REPLACE_EXISTING)
     }
     override fun delete(path: String) = deleteTree(at(path))
+    override fun deleteEmptyFolder(path: String) {
+        if (names(path).isNotEmpty()) throw FileRefused("This folder is not empty.")
+        Files.delete(at(path))
+    }
     override fun deleteAll() = deleteTree(root)
 }

@@ -34,6 +34,7 @@ dependencies {
     testImplementation(project(":testkit"))
     testImplementation(libs.ktor.server.test.host)
     testImplementation(libs.json.schema) // Also brings the YAML and JSON readers used in OpenApi.kt
+    testImplementation(libs.sshd.sftp) // An SFTP client that is not ours
     // A real PostgreSQL without needing Docker on the workstation.
     testImplementation(platform(libs.embedded.postgres.binaries))
     testImplementation(libs.embedded.postgres)

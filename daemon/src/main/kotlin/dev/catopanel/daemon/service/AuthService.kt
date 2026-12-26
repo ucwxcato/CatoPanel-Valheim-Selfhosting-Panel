@@ -4,6 +4,7 @@ import dev.catopanel.daemon.db.LoginChallenges
 import dev.catopanel.daemon.db.PanelDatabase
 import dev.catopanel.daemon.db.RecoveryCodes
 import dev.catopanel.daemon.db.Sessions
+import dev.catopanel.daemon.db.SftpCredentials
 import dev.catopanel.daemon.db.UserTotp
 import dev.catopanel.daemon.db.Users
 import dev.catopanel.daemon.http.ProblemException
@@ -182,6 +183,7 @@ class AuthService(
             }
             Sessions.deleteWhere { (userId eq actor.userId) and (idHash neq actor.sessionHash) }
             LoginChallenges.deleteWhere { userId eq actor.userId }
+            SftpCredentials.deleteWhere { userId eq actor.userId }
             audit(now, actor, "auth.password")
         }
     }

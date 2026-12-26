@@ -11,6 +11,7 @@ import dev.catopanel.daemon.http.installProblems
 import dev.catopanel.daemon.http.installSecurityHeaders
 import dev.catopanel.daemon.http.serverRoutes
 import dev.catopanel.daemon.http.settingsRoutes
+import dev.catopanel.daemon.http.sftpRoutes
 import dev.catopanel.daemon.http.webApp
 import dev.catopanel.daemon.security.Clock
 import dev.catopanel.daemon.security.PanelKey
@@ -23,6 +24,7 @@ import dev.catopanel.daemon.servers.Monitor
 import dev.catopanel.daemon.servers.Pace
 import dev.catopanel.daemon.servers.PlayerListService
 import dev.catopanel.daemon.servers.SettingsService
+import dev.catopanel.daemon.servers.SftpService
 import dev.catopanel.daemon.service.AccessService
 import dev.catopanel.daemon.service.AuthService
 import dev.catopanel.daemon.service.InviteService
@@ -59,6 +61,7 @@ class Services(
     hasher: PasswordHasher = PasswordHasher(),
     clock: Clock = Clock(),
     pace: Pace = Pace(),
+    sftpConfig: SftpConfig = SftpConfig(),
 ) : AutoCloseable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val auth = AuthService(database, key, hasher, clock)
@@ -71,15 +74,20 @@ class Services(
     val files = FileService(database, clock, host, monitor)
     val lists = PlayerListService(database, files)
     val streams = Streams()
+    val sftp = SftpService(database, clock, files, sftpConfig)
 
     /** Starts watching the servers. The web side can answer before this has finished. */
     fun start() {
         monitor.start(scope)
         scope.launch { lifecycle.resume() }
+        scope.launch { sftp.start() }
     }
 
     /** Waits until no work touches the database any more. */
-    override fun close() = runBlocking { checkNotNull(scope.coroutineContext[Job]).cancelAndJoin() }
+    override fun close() {
+        sftp.close()
+        runBlocking { checkNotNull(scope.coroutineContext[Job]).cancelAndJoin() }
+    }
 }
 
 fun Application.panel(config: PanelConfig, database: PanelDatabase, services: Services) {
@@ -105,6 +113,7 @@ fun Application.panel(config: PanelConfig, database: PanelDatabase, services: Se
             serverRoutes(api, services)
             settingsRoutes(api, services.settings)
             fileRoutes(api, services.files, services.lists)
+            sftpRoutes(api, services.sftp)
         }
         webApp(Path.of(config.web.root))
     }

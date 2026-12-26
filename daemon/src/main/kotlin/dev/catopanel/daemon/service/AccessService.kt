@@ -161,7 +161,7 @@ class AccessService(private val db: PanelDatabase, private val clock: Clock) {
         if (decision is GrantDecision.Allowed) {
             if (scopesVersion(current) != version) throw stale()
             replaceGrants(actor, userId, serverId, current, decision.scopes)
-            if (decision.scopes.isEmpty()) SftpCredentials.deleteWhere { (SftpCredentials.userId eq userId) and (SftpCredentials.serverId eq serverId) }
+            endUnusableSftp(userId)
         }
         decision
     }
@@ -186,6 +186,7 @@ class AccessService(private val db: PanelDatabase, private val clock: Clock) {
             if (scopesVersion(current) != version) throw stale()
             replaceGrants(actor, userId, null, current, decision.scopes)
             requireAnAdmin()
+            endUnusableSftp(userId)
         }
         decision
     }
@@ -279,6 +280,14 @@ class AccessService(private val db: PanelDatabase, private val clock: Clock) {
                 it[Grants.scope] = scope.id
                 it[Grants.grantedBy] = grantedBy
                 it[createdAt] = now
+            }
+        }
+
+        /** Call inside a transaction, after taking something away. A password must not come back to life with the permission. */
+        private fun endUnusableSftp(userId: String) {
+            val access = loadAccess(userId)
+            for (server in SftpCredentials.selectAll().where { SftpCredentials.userId eq userId }.map { it[SftpCredentials.serverId] }) {
+                if (!access.can(Scope.SERVER_SFTP, server)) SftpCredentials.deleteWhere { (SftpCredentials.userId eq userId) and (SftpCredentials.serverId eq server) }
             }
         }
 

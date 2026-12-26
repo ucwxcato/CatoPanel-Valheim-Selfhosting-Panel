@@ -1225,6 +1225,53 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/sftp:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    get:
+      operationId: sftpDetails
+      tags: [files]
+      x-scope: server.sftp
+      responses:
+        "200":
+          description: How the caller connects to this server with an SFTP app.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SftpDetails" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/sftp/password:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    post:
+      operationId: createSftpPassword
+      tags: [files]
+      x-scope: server.sftp
+      x-recent-sign-in: true
+      description: Makes a password that works only for SFTP on this server. It replaces the caller's old one, whose connections end.
+      parameters: [{ $ref: "#/components/parameters/Csrf" }]
+      responses:
+        "200":
+          description: The password. It is not shown again.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SftpPassword" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: removeSftpPassword
+      tags: [files]
+      x-scope: server.sftp
+      parameters: [{ $ref: "#/components/parameters/Csrf" }]
+      responses:
+        "204": { description: It is gone, and its connections end within 5 seconds. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
   /servers/{serverId}/configs:
     parameters: [{ $ref: "#/components/parameters/ServerId" }]
     get:
@@ -1766,6 +1813,24 @@ components:
       required: [text]
       properties:
         text: { type: string }
+    SftpDetails:
+      type: object
+      additionalProperties: false
+      required: [available, host, port, username]
+      properties:
+        available: { type: boolean, description: False when SFTP is off on this panel. }
+        host: { type: string }
+        port: { type: integer }
+        username: { type: string }
+        fingerprint: { type: string, description: Of the host key, as SFTP apps show it. }
+        passwordCreatedAt: { type: integer, format: int64 }
+        lastUsedAt: { type: integer, format: int64 }
+    SftpPassword:
+      type: object
+      additionalProperties: false
+      required: [password]
+      properties:
+        password: { type: string }
     ConfigFile:
       type: object
       additionalProperties: false

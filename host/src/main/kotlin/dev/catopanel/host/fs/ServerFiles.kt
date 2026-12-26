@@ -1,6 +1,7 @@
 package dev.catopanel.host.fs
 
 import java.io.OutputStream
+import java.nio.channels.SeekableByteChannel
 import java.nio.file.Path
 import java.security.MessageDigest
 
@@ -37,6 +38,9 @@ interface ServerFiles {
 
     /** Writes the whole file to [out], however large. False if there is none. */
     fun copyTo(path: String, out: OutputStream): Boolean
+
+    /** Opens a file for reading at any position. Null if there is none. */
+    fun open(path: String): SeekableByteChannel?
     fun makeFolder(path: String)
 
     /** Moves a file the panel prepared outside the server's folder into place, replacing what is there. */
@@ -47,6 +51,9 @@ interface ServerFiles {
 
     /** Also deletes folders with all they hold. Never follows a link. */
     fun delete(path: String)
+
+    /** Refuses a folder with something in it. */
+    fun deleteEmptyFolder(path: String)
 
     /** Deletes the server's whole folder. */
     fun deleteAll()

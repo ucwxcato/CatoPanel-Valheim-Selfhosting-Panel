@@ -15,6 +15,7 @@ data class PanelConfig(
     val database: DatabaseConfig,
     val web: WebConfig,
     val security: SecurityConfig,
+    val sftp: SftpConfig = SftpConfig(),
     val paths: PathsConfig = PathsConfig(),
     val limits: LimitsConfig = LimitsConfig(),
     val retention: RetentionConfig = RetentionConfig(),
@@ -43,6 +44,20 @@ data class WebConfig(val root: String)
 @Serializable
 data class SecurityConfig(val keyFile: String)
 
+/**
+ * Off until the owner wants it, because its port faces the internet without the HTTPS proxy in between.
+ *
+ * @property publicHost what people connect to. Without it, the panel's own host name
+ */
+@Serializable
+data class SftpConfig(
+    val enabled: Boolean = false,
+    val bind: String = "0.0.0.0",
+    val port: Int = 5658,
+    val publicHost: String? = null,
+    val hostKeyFile: String = "/var/lib/catopanel/sftp_host_key",
+)
+
 /** The units in `deploy/` have these paths written in them, so changing them only makes sense for development. */
 @Serializable
 data class PathsConfig(val root: String = "/srv/catopanel", val logs: String = "/var/log/catopanel")
@@ -55,6 +70,9 @@ data class RetentionConfig(val consoleRotations: Int = 5)
 
 @Serializable
 data class ThunderstoreConfig(val enabled: Boolean = true)
+
+/** With what people connect to filled in. */
+fun SftpConfig.withHost(server: ServerConfig) = copy(publicHost = publicHost ?: URI(server.publicOrigin).host)
 
 class ConfigException(message: String) : Exception(message)
 
@@ -69,6 +87,8 @@ fun loadConfig(path: Path): PanelConfig {
     return config.also(::validate)
 }
 
+private val HOST = Regex("[A-Za-z0-9.:-]+")
+
 fun validate(config: PanelConfig) {
     val server = config.server
     if (server.port !in 1..65535) throw ConfigException("server.port must be from 1 to 65535")
@@ -81,6 +101,8 @@ fun validate(config: PanelConfig) {
     if (!plain || (origin.scheme != "https" && !(local && origin.scheme == "http"))) {
         throw ConfigException("server.publicOrigin must look like https://panel.example.com, with no path")
     }
+    if (config.sftp.port !in 1..65535) throw ConfigException("sftp.port must be from 1 to 65535")
+    if (config.sftp.publicHost?.matches(HOST) == false) throw ConfigException("sftp.publicHost must be a host name or address, without a port")
     if (config.limits.minFreeDiskGb !in 0..10_000) throw ConfigException("limits.minFreeDiskGb must be from 0 to 10000")
     if (config.retention.consoleRotations !in 1..100) throw ConfigException("retention.consoleRotations must be from 1 to 100")
     if (config.database.url.let { !it.startsWith("jdbc:sqlite:") && !it.startsWith("jdbc:postgresql:") }) {

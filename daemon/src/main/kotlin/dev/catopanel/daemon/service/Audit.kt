@@ -38,4 +38,4 @@ fun audit(
 }
 
 fun audit(now: Long, actor: Actor, action: String, serverId: String? = null, target: String? = null, outcome: AuditOutcome = AuditOutcome.OK, diff: Map<String, List<String>> = emptyMap()) =
-    audit(now, actor.client, actor.userId, actor.username, action, serverId, target, outcome, diff)
+    audit(now, actor.client, actor.userId, actor.username, action, serverId, target, outcome, diff + (actor.via?.let { mapOf("via" to listOf(it)) } ?: emptyMap()))

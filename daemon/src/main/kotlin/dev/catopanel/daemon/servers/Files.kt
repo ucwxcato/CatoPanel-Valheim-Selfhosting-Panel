@@ -26,7 +26,9 @@ import dev.catopanel.host.fs.ChangedOnDisk
 import dev.catopanel.host.fs.Expect
 import dev.catopanel.host.fs.FileInfo
 import dev.catopanel.host.fs.FileRefused
+import dev.catopanel.host.fs.Listed
 import dev.catopanel.host.fs.ServerFiles
+import dev.catopanel.host.sftp.Writing
 import dev.catopanel.host.fs.deleteTree
 import dev.catopanel.host.mods.ModProblem
 import dev.catopanel.host.mods.ZipArchive
@@ -46,6 +48,7 @@ import org.jetbrains.exposed.v1.jdbc.selectAll
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.nio.channels.SeekableByteChannel
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
@@ -78,6 +81,8 @@ class ConfigEntryView(
 
 class Download(val name: String, val size: Long?, val write: (OutputStream) -> Unit)
 
+enum class FileKind { FILE, FOLDER }
+
 /** Stands for the hash of a file that does not exist. */
 const val NO_FILE = "none"
 
@@ -90,7 +95,7 @@ private fun FileRefusal.problem(): ProblemException = when (this) {
 }
 private fun FileRefusal?.enforce() { if (this != null) throw problem() }
 
-/** Everything the panel's users do with the files of a server. SftpService will use the same policy and the same [ServerFiles]. */
+/** Everything the panel's users do with the files of a server. [SftpService] goes through here too, so that both follow the same rules. */
 class FileService(private val db: PanelDatabase, private val clock: Clock, private val host: HostSystem, private val monitor: Monitor) {
     private val operations = OperationStore(db, clock)
 
@@ -130,6 +135,29 @@ class FileService(private val db: PanelDatabase, private val clock: Clock, priva
         val text = decodeText(bytes)
         return ContentView(path, ServerFiles.sha256(bytes), bytes.size.toLong(), info.modifiedAt, text, NoText.NOT_TEXT.takeIf { text == null }, blocked)
     }
+
+    /** Everything in a folder, the server's own being "". */
+    suspend fun entries(actor: Actor, serverId: String, path: String): List<Listed> = looking(actor, serverId) { files, policy ->
+        if (path.isEmpty()) return@looking FilePolicy.TOP.mapNotNull { name -> files.info(name)?.let { Listed(name, it) } }
+        policy.read(path).enforce()
+        files.list(path) ?: throw notFound()
+    }
+
+    /** Null if there is nothing. A link has no [Listed.info]. */
+    suspend fun entry(actor: Actor, serverId: String, path: String): Listed? = looking(actor, serverId) { files, policy ->
+        policy.read(path).enforce()
+        val name = ServerFiles.parts(path).last()
+        try {
+            files.info(path)?.let { Listed(name, it) }
+        } catch (e: FileRefused) {
+            files.list(path.substringBeforeLast('/'))?.firstOrNull { it.name == name } ?: throw e
+        }
+    }
+
+    suspend fun open(actor: Actor, serverId: String, path: String): SeekableByteChannel = looking(actor, serverId) { files, policy ->
+        policy.read(path).enforce()
+        files.open(path) ?: throw notFound()
+    }.also { db.query { audit(clock.now(), actor, "files.download", serverId, path) } }
 
     suspend fun count(actor: Actor, serverId: String, path: String): CountView = looking(actor, serverId) { files, policy ->
         policy.read(path).enforce()
@@ -189,23 +217,58 @@ class FileService(private val db: PanelDatabase, private val clock: Clock, priva
 
     suspend fun upload(actor: Actor, serverId: String, path: String, replace: Boolean, length: Long?, body: suspend () -> InputStream) {
         // Before the first byte is taken.
-        trying(actor, serverId, "files.upload", path) { files, policy ->
-            policy.change(path).enforce()
-            requireRoom(length ?: 0)
-            if (!replace && files.info(path) != null) throw exists()
-        }
-        val prepared = host.paths.staging.resolve("upload-${UUID.randomUUID()}")
+        val prepared = prepare(actor, serverId, path, length ?: 0) { files -> if (!replace && files.info(path) != null) throw exists() }
         try {
             withContext(Dispatchers.IO) { body().use { from -> Files.newOutputStream(prepared).use { receive(from, it) } } }
-            changing(actor, serverId, "files.upload", path) { files, policy ->
-                policy.change(path, start = start(prepared)).enforce()
-                guardPermitted(files, path) { Files.newInputStream(prepared).use { it.readNBytes(MAX_TEXT) } }
-                val old = if (replace) small(files, path) else null
-                Change(listOf(prepared), listOf(path), old?.let { path to it }) { files.moveIn(prepared, path, if (replace) Expect.Anything else Expect.Nothing) }
-            }
+            place(actor, serverId, path, prepared, onlyNew = !replace)
         } finally {
             withContext(Dispatchers.IO) { Files.deleteIfExists(prepared) }
         }
+    }
+
+    /** A private file for something that will become [path], if it may. */
+    private suspend fun prepare(actor: Actor, serverId: String, path: String, length: Long, look: (ServerFiles) -> Unit): Path =
+        trying(actor, serverId, "files.upload", path) { files, policy ->
+            policy.change(path).enforce()
+            requireRoom(length)
+            look(files)
+            host.paths.staging.resolve("upload-${UUID.randomUUID()}")
+        }
+
+    /** Checks what has arrived and puts it in place. */
+    suspend fun place(actor: Actor, serverId: String, path: String, prepared: Path, onlyNew: Boolean) = changing(actor, serverId, "files.upload", path) { files, policy ->
+        policy.change(path, start = start(prepared)).enforce()
+        guardPermitted(files, path) { Files.newInputStream(prepared).use { it.readNBytes(MAX_TEXT) } }
+        val old = if (onlyNew) null else small(files, path)
+        Change(listOf(prepared), listOf(path), old?.let { path to it }) { files.moveIn(prepared, path, if (onlyNew) Expect.Nothing else Expect.Anything) }
+    }
+
+    /** For SFTP, where the content comes in pieces. The caller fills the file, then calls [place] or deletes it. */
+    suspend fun receive(actor: Actor, serverId: String, path: String, how: Writing): Path {
+        var keep = false
+        val prepared = prepare(actor, serverId, path, 0) { files ->
+            val old = files.info(path)
+            when {
+                old?.folder == true -> throw conflict("FILE_REFUSED", "This is a folder.")
+                old != null && how.onlyNew -> throw exists()
+                old == null && (!how.create || files.info(path.substringBeforeLast('/'))?.folder != true) -> throw notFound()
+            }
+            keep = how.keep && old != null
+        }
+        if (!keep) onDisk { Files.createFile(prepared) }
+        else looking(actor, serverId) { files, policy ->
+            // Whoever goes on with a file can also read it back.
+            policy.read(path).enforce()
+            requireRoom(files.info(path)?.size ?: 0)
+            Files.newOutputStream(prepared).use { if (!files.copyTo(path, it)) throw notFound() }
+        }
+        return prepared
+    }
+
+    /** While a file grows to [size] bytes. */
+    fun requireRoomFor(size: Long, checkDisk: Boolean) {
+        if (size > MAX_UPLOAD) throw tooLarge()
+        if (checkDisk) requireRoom(0)
     }
 
     private fun receive(from: InputStream, to: OutputStream) {
@@ -242,7 +305,8 @@ class FileService(private val db: PanelDatabase, private val clock: Clock, priva
         Change(paths = listOf(from, to)) { files.move(from, to) }
     }
 
-    suspend fun delete(actor: Actor, serverId: String, path: String) = changing(actor, serverId, "files.delete", path) { files, policy ->
+    /** @param only for apps that delete files and folders with different commands, and folders only when they are empty */
+    suspend fun delete(actor: Actor, serverId: String, path: String, only: FileKind? = null) = changing(actor, serverId, "files.delete", path) { files, policy ->
         val parent = path.substringBeforeLast('/', "")
         // Links can be deleted too, so they must be found without opening them.
         val info = (if (parent.isEmpty()) null else files.list(parent)?.firstOrNull { it.name == path.substringAfterLast('/') }) ?: run {
@@ -251,7 +315,8 @@ class FileService(private val db: PanelDatabase, private val clock: Clock, priva
         }
         policy.change(path, info.info?.folder == true).enforce()
         if (info.info?.folder == true) for ((at, inner) in inside(files, path)) policy.change(at, inner?.folder == true).enforce()
-        Change(paths = listOf(path)) { files.delete(path) }
+        if (only != null && (only == FileKind.FOLDER) != (info.info?.folder == true)) throw conflict("FILE_REFUSED", if (only == FileKind.FOLDER) "This is not a folder." else "This is a folder.")
+        Change(paths = listOf(path)) { if (only == FileKind.FOLDER) files.deleteEmptyFolder(path) else files.delete(path) }
     }
 
     /** Looks at every file of the archive before the first one is put in place. */

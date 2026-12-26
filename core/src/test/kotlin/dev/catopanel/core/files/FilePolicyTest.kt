@@ -6,11 +6,11 @@ import dev.catopanel.core.access.Scope.SERVER_FILES_VIEW
 import dev.catopanel.core.access.Scope.SERVER_LISTS_EDIT
 import dev.catopanel.core.access.Scope.SERVER_LISTS_VIEW
 import dev.catopanel.core.access.Scope.SERVER_MODS_MANAGE
-import dev.catopanel.core.files.FileRefusal.FIXED
 import dev.catopanel.core.files.FileRefusal.HIDDEN
 import dev.catopanel.core.files.FileRefusal.NEEDS_MODS
 import dev.catopanel.core.files.FileRefusal.NOT_ALLOWED
 import dev.catopanel.core.files.FileRefusal.STOP_FIRST
+import dev.catopanel.testkit.POLICY_TABLE
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
@@ -21,41 +21,12 @@ class FilePolicyTest {
     private fun change(scopes: Set<Scope>, path: String, off: Boolean = true, folder: Boolean = false, start: String? = null) =
         FilePolicy(scopes::contains, off).change(path, folder, start?.toByteArray(Charsets.ISO_8859_1))
 
-    /** Path, then what may change it: files alone and everything, each with the server on and off. */
-    private val table = listOf(
-        listOf("game/BepInEx/config/a.cfg", null, null, null, null),
-        listOf("game/BepInEx/config/sub/a.YAML", null, null, null, null),
-        listOf("game/BepInEx/config/a.dll", NEEDS_MODS, NEEDS_MODS, null, null),
-        listOf("game/BepInEx/config/a.cfg.dll", NEEDS_MODS, NEEDS_MODS, null, null),
-        listOf("game/BepInEx/config/cfg", NEEDS_MODS, NEEDS_MODS, null, null),
-        listOf("game/BepInEx/config/a.txt.", NEEDS_MODS, NEEDS_MODS, null, null),
-        listOf("game/BepInEx/config", NEEDS_MODS, NEEDS_MODS, null, null),
-        listOf("game/BepInEx/configs/a.cfg", NEEDS_MODS, NEEDS_MODS, STOP_FIRST, null),
-        listOf("game/bepinex/config/a.cfg", NEEDS_MODS, NEEDS_MODS, STOP_FIRST, null),
-        listOf("game/BepInEx/plugins/x/a.dll", NEEDS_MODS, NEEDS_MODS, null, null),
-        listOf("game/BepInEx/plugins/x/readme.txt", NEEDS_MODS, NEEDS_MODS, null, null),
-        listOf("game/BepInEx/patchers/a.dll", NEEDS_MODS, NEEDS_MODS, null, null),
-        listOf("game/BepInEx/core/a.dll", NEEDS_MODS, NEEDS_MODS, STOP_FIRST, null),
-        listOf("game/valheim_server.x86_64", NEEDS_MODS, NEEDS_MODS, STOP_FIRST, null),
-        listOf("mods-disabled/x/a.dll", NEEDS_MODS, NEEDS_MODS, null, null),
-        listOf("save/worlds_local/Midgard.db", STOP_FIRST, null, STOP_FIRST, null),
-        listOf("save/other.txt", STOP_FIRST, null, STOP_FIRST, null),
-        listOf("save/adminlist.txt", NOT_ALLOWED, NOT_ALLOWED, NOT_ALLOWED, NOT_ALLOWED),
-        listOf("game", FIXED, FIXED, FIXED, FIXED),
-        listOf("save", FIXED, FIXED, FIXED, FIXED),
-        listOf("home/x", HIDDEN, HIDDEN, HIDDEN, HIDDEN),
-        listOf(".lock", HIDDEN, HIDDEN, HIDDEN, HIDDEN),
-        listOf("Game/x", HIDDEN, HIDDEN, HIDDEN, HIDDEN),
-        listOf("games/x", HIDDEN, HIDDEN, HIDDEN, HIDDEN),
-    )
-
     @Test
     fun `every area asks for the right permission`() {
-        for (row in table) {
-            val path = row[0] as String
-            assertEquals(row.drop(1), listOf(change(files, path, off = false), change(files, path), change(mods, path, off = false), change(mods, path)), path)
+        for ((path, expected) in POLICY_TABLE) {
+            assertEquals(expected, listOf(change(files, path, off = false), change(files, path), change(mods, path, off = false), change(mods, path)), path)
         }
-        for (path in table.map { it[0] as String }) {
+        for (path in POLICY_TABLE.keys) {
             val nobody = change(setOf(SERVER_FILES_VIEW, SERVER_MODS_MANAGE), path)
             assertEquals(true, nobody != null, "without the right to edit files: $path")
         }

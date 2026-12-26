@@ -4,6 +4,7 @@ import dev.catopanel.core.access.Scope
 import dev.catopanel.daemon.db.LoginChallenges
 import dev.catopanel.daemon.db.PanelDatabase
 import dev.catopanel.daemon.db.Sessions
+import dev.catopanel.daemon.db.SftpCredentials
 import dev.catopanel.daemon.db.Users
 import dev.catopanel.daemon.security.PasswordHasher
 import dev.catopanel.daemon.security.passwordProblem
@@ -39,6 +40,7 @@ class AdminService(private val db: PanelDatabase, private val hasher: PasswordHa
                 it[updatedAt] = now()
             }
             signOutEverywhere(id)
+            SftpCredentials.deleteWhere { userId eq id }
             audit(now(), client, null, "ctl", "users.password.reset", target = username)
         }
     }

@@ -1,7 +1,7 @@
 plugins { `java-library` }
 
 dependencies {
-    implementation(project(":core"))
+    api(project(":core"))
     api(project(":host"))
     implementation(libs.compress)
 }

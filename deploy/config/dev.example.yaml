@@ -12,3 +12,11 @@ web:
   root: frontend/dist
 security:
   keyFile: build/dev.key
+# SFTP for the Files tab. Off unless enabled. In production its port must be open in the firewall, because it does
+# not go through the HTTPS proxy.
+sftp:
+  enabled: true
+  bind: 127.0.0.1
+  port: 5658
+  publicHost: localhost
+  hostKeyFile: build/sftp_host_key

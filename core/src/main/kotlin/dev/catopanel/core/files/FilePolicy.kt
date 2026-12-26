@@ -70,7 +70,22 @@ class FilePolicy(private val can: (Scope) -> Boolean, private val off: Boolean) 
         private val WHILE_ON = listOf("game/BepInEx/plugins", "game/BepInEx/patchers", CONFIG, "mods-disabled")
 
         // Linux tells upper from lower case, so "bepinex/config" is another folder and falls under CODE.
-        fun areaOf(path: String, folder: Boolean = false): FileArea = when {
+        fun areaOf(path: String, folder: Boolean = false): FileArea = if (folder) place(path, true) else place(finalName(path), false)
+
+        /**
+         * SFTP apps upload `a.cfg` as `a.cfg.filepart` and rename it at the end. It counts as what it will be, so
+         * it can be uploaded by the same people, and `x.dll.filepart` still counts as code.
+         */
+        private fun finalName(path: String): String {
+            val short = PARTIAL.firstOrNull { path.endsWith(it) }?.let(path::removeSuffix) ?: return path
+            return if ('/' in short && !short.endsWith('/')) short else path
+        }
+
+        /** Part of a file, left by an app that will go on with it. */
+        fun isPartial(path: String) = PARTIAL.any { path.endsWith(it) }
+        private val PARTIAL = listOf(".filepart", ".part")
+
+        private fun place(path: String, folder: Boolean): FileArea = when {
             path in TOP -> FileArea.TOP
             path.substringBefore('/') !in TOP -> FileArea.HIDDEN
             path in LISTS && !folder -> FileArea.LIST

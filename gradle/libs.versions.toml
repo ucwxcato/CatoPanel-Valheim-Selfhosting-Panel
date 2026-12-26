@@ -17,6 +17,7 @@ embeddedPostgresBinaries = "18.7.0"
 jsonSchema = "3.0.9"
 bouncycastle = "1.87"
 compress = "1.28.0"
+sshd = "2.21.0" # never below 2.20.0
 
 [libraries]
 ktor-server-core = { module = "io.ktor:ktor-server-core", version.ref = "ktor" }
@@ -46,6 +47,8 @@ embedded-postgres-binaries = { module = "io.zonky.test.postgres:embedded-postgre
 json-schema = { module = "com.networknt:json-schema-validator", version.ref = "jsonSchema" }
 
 bouncycastle = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
+sshd-core = { module = "org.apache.sshd:sshd-core", version.ref = "sshd" }
+sshd-sftp = { module = "org.apache.sshd:sshd-sftp", version.ref = "sshd" }
 compress = { module = "org.apache.commons:commons-compress", version.ref = "compress" }
 
 [plugins]

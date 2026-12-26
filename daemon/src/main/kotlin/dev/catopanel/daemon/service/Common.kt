@@ -16,6 +16,8 @@ data class Actor(
     val csrfToken: String,
     val reauthAt: Long,
     val client: Client,
+    /** Shown in the activity log when it was not the panel's own pages. */
+    val via: String? = null,
 )
 
 /** Two names that look the same must not be two accounts. */

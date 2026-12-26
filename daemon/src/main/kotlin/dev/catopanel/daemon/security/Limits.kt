@@ -26,6 +26,10 @@ class RateLimiter(private val limit: Int, private val windowMs: Long, private va
         return null
     }
 
+    /** Takes back one [hit], for limits that count only what went wrong. */
+    @Synchronized
+    fun forgive(key: String) { windows[key]?.let { if (it.count > 0) it.count-- } }
+
     private companion object { const val MAX_KEYS = 10_000 }
 }
 

@@ -177,6 +177,12 @@ class HostTest {
         assertEquals("hello", files.read("game/a/c/file", 10)!!.decodeToString())
         refused { files.move("game/a", "game/a/c/d") }
         refused { files.move("game/none", "game/x") }
+        files.open("game/a/c/file")!!.use { it.position(1); assertEquals(4, it.read(java.nio.ByteBuffer.allocate(9))) }
+        assertNull(files.open("game/none/file"))
+        refused { files.deleteEmptyFolder("game/a") }
+        files.makeFolder("game/empty")
+        files.deleteEmptyFolder("game/empty")
+        assertNull(files.info("game/empty"))
         refused { files.move("game/link", "game/x") }
         refused { files.move("game/a/c/file", "game/link/file") }
         refused { files.move("game/a/c/file", "game/none/file") }
@@ -218,6 +224,9 @@ class HostTest {
         refused { files.read("game/file", 100) }
         refused { files.read("game/hard", 100) }
         refused { files.read("game/pipe", 100) }
+        for (path in listOf("game/folder/secret", "game/file", "game/hard", "game/pipe", "game")) refused { files.open(path) }
+        for (path in listOf("game/folder", "game/file", "game/folder/secret")) assertThrows(Exception::class.java) { files.deleteEmptyFolder(path) }
+        assertTrue(outside.exists())
         refused { files.info("game/file") }
         refused { files.names("game/folder") }
         refused { files.moveIn(prepared("evil"), "game/folder/new") }

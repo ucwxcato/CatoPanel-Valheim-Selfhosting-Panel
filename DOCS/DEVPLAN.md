@@ -1,6 +1,6 @@
 # CatoPanel: Development Plan
 
-> **Status:** M0 is done: results are in [evidence/m0/RESULTS.md](evidence/m0/RESULTS.md). M1 to M6 are built, except that CI has not run on GitHub yet. SFTP, mods and the installer are still to come.
+> **Status:** M0 is done: results are in [evidence/m0/RESULTS.md](evidence/m0/RESULTS.md). M1 to M6b are built; whether CI passes on GitHub has not been checked. Mods and the installer are still to come.
 >
 > **Purpose:** Let an owner and their invited sub-admins run modded or vanilla Valheim dedicated servers on one Linux host, without hand-editing launch commands.
 >
@@ -68,7 +68,7 @@ Latest stable releases on Maven Central, Gradle and npm on 2026-12-24. **Compati
 | Bouncy Castle (Argon2id) | 1.87 | React Router / uqr (QR code) | 8.5.5 / 0.1.3 |
 | sqlite-jdbc | 3.55.0.0 | CodeMirror | 6.0.2 |
 | PostgreSQL JDBC | 42.7.15 | Vitest / Playwright | 5.1.2 / 1.66.1 |
-| Apache MINA SSHD (`sshd-core`, `sshd-sftp`) | 2.21.0 (never below 2.20.0) | | |
+| Apache MINA SSHD (`sshd-core`; `sshd-sftp` only as a test client) | 2.21.0 (never below 2.20.0) | | |
 
 Exposed 1.x lives under `org.jetbrains.exposed.v1.*`. Pre-1.0 examples with `org.jetbrains.exposed.sql` imports will not compile.
 
@@ -680,7 +680,7 @@ Reference: PufferPanel `Files.vue` at `4973934`.
 
 ### SFTP
 
-Reference: PufferPanel `sftp/server.go`, `sftp/requestprefix.go` and `Sftp.vue`. Built with Apache MINA SSHD inside the daemon.
+Reference: PufferPanel `sftp/server.go`, `sftp/requestprefix.go` and `Sftp.vue`. Runs inside the daemon. Apache MINA SSHD does SSH; the SFTP part is our own small version 3 implementation (`host/sftp/SftpProtocol`), because every request has to go through `FileService` and there should be no extensions or links to turn off.
 
 The Files tab shows:
 
@@ -704,10 +704,11 @@ The Files tab shows:
 - Close open sessions within 5 s when access is removed, the user is disabled or the password is replaced.
 - Offer the `sftp` subsystem and password login only. Refuse shell, exec, SCP, port forwarding, agent forwarding and SFTP extensions.
 - Refuse creating or following symlinks and hard links. Accept and ignore mode, owner and time changes, because many clients send them after an upload.
-- Writes go to a temp file. On close, run the policy and content checks, then rename into place. Discard it if the connection drops. The `.part` and `.filepart` names clients use while uploading are allowed as temporary files, and the later rename is checked in full.
+- Writes go to a temp file. On close, run the policy and content checks, then rename into place. Discard it if the connection drops. A name ending in `.part` or `.filepart` is what clients use while uploading: it follows the rules of the name it will get (`a.dll.filepart` is code), and what has arrived is kept so that the upload can go on. The later rename is checked in full.
+- Resuming after a lost connection therefore works in clients that upload under such a name, as WinSCP does. FileZilla and OpenSSH write to the final name, so after a lost connection they start again; they can still continue a shorter file that is already there.
 - An SFTP upload can overwrite a file that is open in the browser editor. The editor's hash check then shows the conflict.
 - Limits: 10 failed logins per 10 min per IP, 4 sessions per user, 30 in total, 10 min idle, 30 s to log in, 2 GB per file, and the free-disk floor.
-- Audit logins, failures and every change, grouped by session. Do not audit listings.
+- Audit logins, failures and every change, grouped by session. Do not audit listings. Guesses for names nobody has are recorded without the name, 100 per 10 min at most.
 
 **Exposure:** SFTP does not pass through Caddy, so its port faces the internet directly. It is **off until the owner turns it on** in the config. This puts an SSH parser in the same process as the panel, so keep the library patched and include it in the M9 security review.
 
@@ -1076,10 +1077,9 @@ sftp:
   enabled: false
   bind: 0.0.0.0
   port: 5658
-  publicHost: panel.example.com
+  publicHost: panel.example.com       # default: the host in publicOrigin
+  hostKeyFile: /var/lib/catopanel/sftp_host_key  # made on the first start
 limits:
-  uploadMb: 256        # mod zips and browser uploads; larger files go over SFTP
-  sftpFileMb: 2048
   minFreeDiskGb: 5
 retention:
   auditDays: 180
@@ -1371,10 +1371,10 @@ npm --prefix frontend run e2e -- players.spec.ts configs.spec.ts files.spec.ts
 
 ### M6b: SFTP
 
-- [ ] SFTP server on `SafeRoot` and `FilePolicy`; host key, login limits, session closing and audit.
-- [ ] Password create, replace and remove; connection details in the Files tab.
-- [ ] Run the M6 `FilePolicy` table over SFTP too, so both routes give the same answers.
-- [ ] **Accept:** WinSCP, FileZilla and OpenSSH `sftp` can browse, upload, resume, rename and delete on `cato-test`; shell, exec, SCP and forwarding are refused; the account password is refused; removing access closes the session within 5 s.
+- [x] SFTP server on `SafeRoot` and `FilePolicy`; host key, login limits, session closing and audit.
+- [x] Password create, replace and remove; connection details in the Files tab.
+- [x] Run the M6 `FilePolicy` table over SFTP too, so both routes give the same answers.
+- [x] **Accept:** WinSCP, FileZilla and OpenSSH `sftp` can browse, upload, resume, rename and delete on `cato-test`; shell, exec, SCP and forwarding are refused; the account password is refused; removing access closes the session within 5 s. Results: [evidence/m6b/RESULTS.md](evidence/m6b/RESULTS.md).
 
 ```bash
 ./gradlew :host:test :daemon:test --tests '*Sftp*' --tests '*FilePolicy*'
