@@ -56,7 +56,7 @@ const val ORIGIN = "http://localhost"
 const val PASSWORD = "seven quiet ravens"
 
 /** A whole panel on a new SQLite database, with a clock the test moves and cheap password hashing. */
-class TestPanel(dir: Path, private val realTime: Boolean = false, private val pace: Pace = if (realTime) Pace() else QUICK, private val sftp: SftpConfig = SftpConfig(), private val files: (ServerFiles) -> ServerFiles = { it }) : AutoCloseable {
+class TestPanel(dir: Path, private val realTime: Boolean = false, private val pace: Pace = if (realTime) Pace() else QUICK, private val sftp: SftpConfig = SftpConfig(enabled = false), private val files: (ServerFiles) -> ServerFiles = { it }) : AutoCloseable {
     var now = if (realTime) System.currentTimeMillis() else 1_800_000_000_000L
     val slept = mutableListOf<Long>()
     val db = PanelDatabase.open(DatabaseConfig("jdbc:sqlite:${dir.resolve("api.db")}"))

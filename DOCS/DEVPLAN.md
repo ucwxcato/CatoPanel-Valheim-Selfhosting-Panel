@@ -713,7 +713,7 @@ The Files tab shows:
 - Limits: 10 failed logins per 10 min per IP, 4 sessions per user, 30 in total, 10 min idle, 30 s to log in, 2 GB per file, and the free-disk floor.
 - Audit logins, failures and every change, grouped by session. Do not audit listings. Guesses for names nobody has are recorded without the name, 100 per 10 min at most.
 
-**Exposure:** SFTP does not pass through Caddy, so its port faces the internet directly. It is **off until the owner turns it on** in the config. This puts an SSH parser in the same process as the panel, so keep the library patched and include it in the M9 security review.
+**Exposure:** SFTP does not pass through Caddy, so its port faces the internet directly. It is **on by default** since 2026-12-26, at the owner's request; before that it was off. Nobody can sign in over it until they make an SFTP password in the panel. This puts an SSH parser in the same process as the panel, so keep the library patched and include it in the M9 security review.
 
 **Not copied from PufferPanel:** account password login, deleting a whole folder on a plain `rmdir` (we refuse non-empty folders, as SFTP clients expect), and truncating the live file at the start of an upload.
 
@@ -1007,7 +1007,7 @@ data: {"sample":{"at":1798070400000,"cpuPercent":63.4,"memoryBytes":3221225472,"
 | Threat | Control |
 |---|---|
 | Internet to panel | Loopback bind, TLS proxy, rate limits, sessions, CSRF |
-| Internet to SFTP | Off by default, generated passwords, login limits, no shell or forwarding, per-operation checks |
+| Internet to SFTP | Generated passwords, login limits, no shell or forwarding, per-operation checks |
 | Sub-admin to more access | Section 9 rules, service-layer checks, access matrix test |
 | Malicious mod to panel | Separate user, sandboxed unit, symlink-safe file layer |
 | Malicious mod to another server | Per-instance bind mount hides other servers' files. **Residual risk:** instances share a UID, so a determined mod may still reach a sibling process. State this in the docs; per-server UIDs are post-v1 |
@@ -1115,7 +1115,7 @@ database:
 security:
   keyFile: /etc/catopanel/secret.key  # made by ctl create-key; encrypts stored passwords and two-factor secrets
 sftp:
-  enabled: false
+  enabled: true
   bind: 0.0.0.0
   port: 5658
   publicHost: panel.example.com       # default: the host in publicOrigin
@@ -1176,7 +1176,7 @@ panel.example.com {
 - Print firewall commands for the operator to run; do not change the firewall.
 - `ctl doctor` reports weak SSH settings, such as password login for root, as advice only.
 
-**Ports:** Valheim uses UDP `port` and `port + 1` on the Steam backend. Crossplay uses a relay and needs no forwarding. The panel port must never be opened publicly. SFTP uses TCP 5658, only when enabled. If the panel's DNS goes through a proxy such as Cloudflare, SFTP needs a direct hostname.
+**Ports:** Valheim uses UDP `port` and `port + 1` on the Steam backend. Crossplay uses a relay and needs no forwarding. The panel port must never be opened publicly. SFTP uses TCP 5658, unless it is turned off. If the panel's DNS goes through a proxy such as Cloudflare, SFTP needs a direct hostname.
 
 ---
 
@@ -1468,7 +1468,7 @@ Each step on the host needs the owner's go-ahead.
 - [ ] Install beside PufferPanel. Create the owner through an SSH tunnel, and offer two-factor, before the site is public.
 - [ ] Owner points a subdomain at the host. Add the Caddy site, validate, reload, and confirm existing sites still work.
 - [ ] Invite one sub-admin from an outside network and test their limits. Confirm from an outside machine that 8420 is unreachable on the public address.
-- [ ] Enable SFTP only after that, with the owner's go-ahead. Check the port is free, then test from outside as the sub-admin.
+- [ ] SFTP is on (the owner asked for it on 2026-12-26). Test it from outside as the sub-admin.
 - [ ] Repeat the sandbox, polkit, cgroup and console checks with the fake server. Start and stop only CatoPanel's own units.
 - [ ] **Accept:** the owner creates a server in the panel, joins it and sees it survive a panel restart; the sub-admin can do what their role allows and no more; other services show unchanged start times.
 

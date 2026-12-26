@@ -10,7 +10,7 @@ Use "Report a vulnerability" on the repository's Security tab. Please do not ope
 - **Servers are not fully separate from each other.** Each sees only its own files, but all games run as the same user, so a determined mod could reach another server that is running. Do not host for people who must be protected from each other.
 - **The server password is visible to root and to the game's own user**, because Valheim takes it as a launch argument.
 - **Two-factor sign-in is optional.** Turn it on for every account that can manage people or mods. *Access* and *People* show who has it.
-- **SFTP is off until you turn it on.** It then listens on its own port, without the web server in front. It accepts only passwords that the panel makes, never the password of an account.
+- **SFTP is on by default.** It listens on its own port, 5658, without the web server in front. Turn it off in the config if nobody needs it. It accepts only passwords that the panel makes, never the password of an account.
 
 ## How it is built
 

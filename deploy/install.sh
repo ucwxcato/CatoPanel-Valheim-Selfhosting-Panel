@@ -121,7 +121,8 @@ find_java() {
 }
 packages=()
 for package in ca-certificates curl lib32gcc-s1 libatomic1 libpulse0 libpulse-mainloop-glib0 libstdc++6 polkitd; do
-  [[ $(dpkg-query -W -f='${Status}' "$package" 2>/dev/null) == 'install ok installed' ]] || packages+=("$package")
+  # One answer for each architecture that has it.
+  [[ $(dpkg-query -W -f='${Status}\n' "$package" 2>/dev/null) == *'install ok installed'* ]] || packages+=("$package")
 done
 java=$(find_java)
 [[ -n $java ]] || packages+=(openjdk-21-jre-headless)
@@ -226,9 +227,9 @@ web:
   root: /usr/lib/catopanel/web
 security:
   keyFile: /etc/catopanel/secret.key
-# SFTP, for programs like WinSCP and FileZilla. It has its own port, which must then be open in the firewall.
+# SFTP, for programs like WinSCP and FileZilla. It has its own port, which must be open in the firewall.
 sftp:
-  enabled: false
+  enabled: true
   port: 5658
 limits:
   minFreeDiskGb: 5
@@ -330,7 +331,8 @@ fi
 cat <<'TXT'
   3. Open UDP ports for the games, two for each server. For the first one, with ufw:
        sudo ufw allow 2456:2457/udp
-  4. Check everything:      sudo catopanel doctor
+  4. For SFTP, open TCP port 5658. Without it: enabled: false in $config
+  5. Check everything:      sudo catopanel doctor
 
 The installer does not change the firewall. The guide is in GUIDE.md.
 TXT

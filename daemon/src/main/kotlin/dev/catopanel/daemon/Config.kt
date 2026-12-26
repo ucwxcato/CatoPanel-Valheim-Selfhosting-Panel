@@ -45,13 +45,14 @@ data class WebConfig(val root: String)
 data class SecurityConfig(val keyFile: String)
 
 /**
- * Off until the owner wants it, because its port faces the internet without the HTTPS proxy in between.
+ * On by default, as the owner decided. Its port faces the internet without the HTTPS proxy in between, and accepts
+ * only passwords that the panel makes, so nobody can sign in until someone makes one.
  *
  * @property publicHost what people connect to. Without it, the panel's own host name
  */
 @Serializable
 data class SftpConfig(
-    val enabled: Boolean = false,
+    val enabled: Boolean = true,
     val bind: String = "0.0.0.0",
     val port: Int = 5658,
     val publicHost: String? = null,

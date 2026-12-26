@@ -165,3 +165,4 @@ $RECYCLE.BIN/
 !/contracts/fixtures/**/bannedlist.txt
 !/contracts/fixtures/**/permittedlist.txt
 !/DOCS/evidence/**/*.log
+DOCS/credentials/hetzner-ip.md

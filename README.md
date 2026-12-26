@@ -50,7 +50,7 @@ Not included:
 - Admin, ban and permitted lists, with checks on player IDs.
 - A form for mod settings that leaves comments and everything else in the file alone.
 - A file browser with an editor, uploads, downloads and zip files.
-- SFTP for WinSCP, FileZilla and others, with its own password. Off until you turn it on.
+- SFTP for WinSCP, FileZilla and others, with its own password. On by default.
 
 ### People
 

@@ -4,6 +4,7 @@ import dev.catopanel.daemon.PanelJson
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.util.cio.ChannelWriteException
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.install
@@ -58,6 +59,8 @@ fun Application.installProblems() {
         }
         exception<Throwable> { call, e ->
             if (e is CancellationException) throw e
+            // The browser went away in the middle of an answer. Live pages do that every time they are closed.
+            if (e is ChannelWriteException) return@exception
             log.error("Unhandled error", e)
             call.respondProblem(HttpStatusCode.InternalServerError, "INTERNAL", "Something went wrong in the panel. The request ID is in its log.")
         }

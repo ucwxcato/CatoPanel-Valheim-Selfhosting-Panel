@@ -66,7 +66,7 @@ and open `http://localhost:8420` there. To change the address later, edit `publi
 |---|---|---|
 | 80 and 443, TCP | The web server | Everyone |
 | 2456 and 2457, UDP | The first game server. Each server uses its port and the next one | Everyone who plays |
-| 5658, TCP | SFTP, only if you turn it on | Everyone who uses it |
+| 5658, TCP | SFTP | Everyone who uses it |
 | 8420 | The panel itself | **Never** |
 
 With ufw:
@@ -74,6 +74,7 @@ With ufw:
 ```bash
 sudo ufw allow 80,443/tcp
 sudo ufw allow 2456:2457/udp
+sudo ufw allow 5658/tcp
 ```
 
 At home, also forward the UDP ports in your router. Many hosting companies have a firewall of their own as well. Servers with *Crossplay* on need no open game ports.
@@ -124,15 +125,15 @@ If someone lost their phone, reset their two-factor sign-in under *People*. For 
 
 ## 6. SFTP
 
-For WinSCP, FileZilla or `sftp`. In `/etc/catopanel/catopanel.yaml`:
+For WinSCP, FileZilla or `sftp`. It is on by default and needs TCP port 5658 open. Each person makes their own SFTP password on the server's *Files* tab. Until someone does, nobody can sign in over SFTP.
+
+To turn it off or change the port, edit `/etc/catopanel/catopanel.yaml` and run `sudo systemctl restart catopanel`:
 
 ```yaml
 sftp:
-  enabled: true
+  enabled: false
   port: 5658
 ```
-
-Run `sudo systemctl restart catopanel` and open the port. Each person makes their own SFTP password on the server's *Files* tab. If your name goes through a service like Cloudflare, add `publicHost:` with a name that leads directly to the machine.
 
 ## 7. Upgrading
 

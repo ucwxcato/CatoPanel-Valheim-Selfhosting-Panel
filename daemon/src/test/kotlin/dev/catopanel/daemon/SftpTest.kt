@@ -383,7 +383,7 @@ class SftpTest {
     }
 
     @Test
-    fun `is off unless asked for`() = runBlocking {
+    fun `can be turned off`() = runBlocking {
         panel.close()
         panel = TestPanel(dir.resolve("other").createDirectories())
         panel.test {
