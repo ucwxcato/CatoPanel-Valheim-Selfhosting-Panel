@@ -5,8 +5,13 @@ enum class EntryKind { FILE, DIRECTORY, OTHER }
 /** One entry as the archive describes it. Sizes are claims: count the real bytes when extracting. */
 data class ArchiveEntry(val name: String, val kind: EntryKind, val size: Long, val compressedSize: Long)
 
+object ModLimits {
+    /** Mods with many new models are this large: balrond_Absolute_Overhaul was 445 MB on 2026-12-26. */
+    const val ARCHIVE_BYTES = 600L * 1024 * 1024
+}
+
 data class ArchiveLimits(
-    val archiveBytes: Long = 256L * 1024 * 1024,
+    val archiveBytes: Long = ModLimits.ARCHIVE_BYTES,
     val expandedBytes: Long = 1024L * 1024 * 1024,
     val entries: Int = 5_000,
     val ratio: Int = 100,

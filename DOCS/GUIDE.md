@@ -141,7 +141,7 @@ If someone lost their phone, reset their two-factor sign-in under *People*. For 
 
 ## 6. SFTP
 
-For WinSCP, FileZilla or `sftp`. It is on by default and needs TCP port 5658 open. Each person makes their own SFTP password on the server's *Files* tab. Until someone does, nobody can sign in over SFTP.
+For WinSCP, FileZilla or `sftp`. It is on by default and needs TCP port 5658 open. Each person makes their own SFTP password on the server's *Files* tab. Until someone does, nobody can sign in over SFTP. If a large upload is cut off, connect again within an hour and choose *Resume*; FileZilla usually does this by itself.
 
 To turn it off or change the port, edit `/etc/catopanel/catopanel.yaml` and run `sudo systemctl restart catopanel`:
 

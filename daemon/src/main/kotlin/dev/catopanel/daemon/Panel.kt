@@ -96,6 +96,7 @@ class Services(
             while (true) {
                 delay(60_000)
                 mods.dropExpired()
+                sftp.dropExpired()
             }
         }
         scope.launch {

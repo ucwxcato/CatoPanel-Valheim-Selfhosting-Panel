@@ -45,9 +45,11 @@ import java.nio.channels.FileChannel
 import java.nio.channels.SeekableByteChannel
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.nio.file.StandardOpenOption.READ
 import java.nio.file.StandardOpenOption.WRITE
 import java.security.SecureRandom
+import java.util.concurrent.ConcurrentHashMap
 
 /** @property available false when SFTP is off or its port could not be used; then there is nothing to connect to */
 @Serializable
@@ -194,58 +196,143 @@ class SftpService(
 
         private fun entry(it: Listed) = SftpEntry(it.name, it.info?.folder, it.info?.size ?: 0, it.info?.modifiedAt ?: 0)
 
-        override fun info(path: String): SftpEntry? = ask { if (path.isEmpty()) SftpEntry("", true, 0, 0) else files.entry(actor, serverId, path)?.let(::entry) }
-        override fun list(path: String): List<SftpEntry> = ask { files.entries(actor, serverId, path).map(::entry) }
+        private fun key(path: String) = Place(actor.userId, serverId, path)
+
+        /** What has arrived of a file whose connection is gone, so that an app can see where to go on. */
+        private fun part(path: String): Upload? = uploads[key(path)]?.takeIf { it.waiting() }
+        private fun Upload.entry() = SftpEntry(place.path.substringAfterLast('/'), false, size(), usedAt)
+
+        override fun info(path: String): SftpEntry? = ask {
+            if (path.isEmpty()) return@ask SftpEntry("", true, 0, 0)
+            val there = files.entry(actor, serverId, path)?.let(::entry)
+            part(path)?.entry() ?: there
+        }
+        override fun list(path: String): List<SftpEntry> = ask {
+            val there = files.entries(actor, serverId, path).map(::entry)
+            val parts = uploads.values.filter { it.place.owner == actor.userId && it.place.serverId == serverId && it.place.path.substringBeforeLast('/') == path && it.waiting() }.map { it.entry() }
+            there.filter { one -> parts.none { it.name == one.name } } + parts
+        }
         override fun read(path: String): SeekableByteChannel = ask { files.open(actor, serverId, path) }
         override fun makeFolder(path: String) = ask { files.makeFolder(actor, serverId, path) }
         override fun deleteFolder(path: String) = ask { files.delete(actor, serverId, path, FileKind.FOLDER) }
-        override fun deleteFile(path: String) = ask { files.delete(actor, serverId, path, FileKind.FILE) }
+        override fun deleteFile(path: String) = ask {
+            val dropped = part(path)?.also { it.drop() } != null
+            if (!dropped || files.entry(actor, serverId, path) != null) files.delete(actor, serverId, path, FileKind.FILE)
+        }
         override fun move(from: String, to: String) = ask { files.move(actor, serverId, from, to) }
 
         override fun write(path: String, how: Writing): SftpUpload = ask {
-            val prepared = files.receive(actor, serverId, path, how)
+            dropExpired()
+            val part = part(path)
+            val goOn = part != null && how.keep && !how.onlyNew
+            // Asks for every permission again, also when going on.
+            val prepared = files.receive(actor, serverId, path, if (goOn) Writing(keep = false, create = true, onlyNew = false) else how)
             val channel = try {
+                if (goOn) checkNotNull(part).handOver(prepared) else part?.drop()
                 FileChannel.open(prepared, READ, WRITE)
             } catch (e: IOException) {
                 Files.deleteIfExists(prepared)
                 throw e
             }
-            object : SftpUpload {
-                private var checkedAt = 0L
-                override val content = channel
-                override fun growing(to: Long) = ask(checked = false) {
-                    val far = to - checkedAt > CHECK_DISK_EVERY
-                    files.requireRoomFor(to, far)
-                    if (far) checkedAt = to
-                }
+            Upload(this@Account, key(path), prepared, channel, how).also { uploads[key(path)] = it }
+        }
 
-                override fun finish() {
-                    channel.close()
-                    try {
-                        ask { files.place(actor, serverId, path, prepared, how.onlyNew) }
-                    } finally {
-                        Files.deleteIfExists(prepared)
-                    }
-                }
+        fun requireRoom(to: Long, checkDisk: Boolean) = ask(checked = false) { files.requireRoomFor(to, checkDisk) }
+        fun place(path: String, prepared: Path, onlyNew: Boolean) = ask { files.place(actor, serverId, path, prepared, onlyNew) }
+    }
 
-                override fun abandon() {
-                    // An app that uses such a name wants to go on from here next time. All checks still apply.
-                    if (!FilePolicy.isPartial(path) || channel.size() == 0L) {
-                        channel.close()
-                        Files.deleteIfExists(prepared)
-                    } else try {
-                        finish()
-                    } catch (_: SftpProblem) {
-                        // Refused, and there is nobody left to tell.
-                    }
-                }
+    private data class Place(val owner: String, val serverId: String, val path: String)
+
+    /** The newest upload to each place, while it runs and for [KEEP_MS] after its connection broke. */
+    private val uploads = ConcurrentHashMap<Place, Upload>()
+
+    /**
+     * A large file over a poor connection may need several. FileZilla then asks how much of it is there and goes on.
+     * So a part is kept, out of the game's reach, and only the person who sent it can see it.
+     */
+    private inner class Upload(private val account: Account, val place: Place, private val prepared: Path, private val channel: FileChannel, private val how: Writing) : SftpUpload {
+        private var checkedAt = 0L
+        private var left = false
+        private var over = false
+        @Volatile var usedAt = clock.now()
+            private set
+        override val content get() = channel
+
+        /**
+         * True if somebody may go on with it. A connection that breaks without a word looks open for many minutes, but
+         * the app at the other end has given up on it long before.
+         */
+        @Synchronized fun waiting() = !over && (left || clock.now() - usedAt >= SILENT_MS) && size() >= KEEP_FROM
+        @Synchronized fun expired() = !over && left && clock.now() - usedAt >= KEEP_MS
+        @Synchronized fun size(): Long = if (over) 0 else if (left) Files.size(prepared) else channel.size()
+
+        @Synchronized override fun growing(to: Long) {
+            // Someone went on with it over a newer connection.
+            if (over) throw SftpProblem(SftpProblem.Kind.FAILED, "This upload goes on over another connection.")
+            usedAt = clock.now()
+            val far = to - checkedAt > CHECK_DISK_EVERY
+            account.requireRoom(to, far)
+            if (far) checkedAt = to
+        }
+
+        @Synchronized override fun finish() {
+            if (over) throw SftpProblem(SftpProblem.Kind.FAILED, "This upload goes on over another connection.")
+            end()
+            try {
+                account.place(place.path, prepared, how.onlyNew)
+            } finally {
+                Files.deleteIfExists(prepared)
             }
         }
+
+        @Synchronized override fun abandon() {
+            if (over) return
+            if (channel.size() == 0L || !account.allowed()) return drop()
+            // An app that uses such a name wants to go on from here next time. All checks still apply.
+            if (FilePolicy.isPartial(place.path)) try {
+                finish()
+            } catch (_: SftpProblem) {
+                // Refused, and there is nobody left to tell.
+            } else if (channel.size() < KEEP_FROM || uploads[place] !== this) drop()
+            else {
+                channel.close()
+                left = true
+                usedAt = clock.now()
+            }
+        }
+
+        @Synchronized fun handOver(to: Path) {
+            if (over) throw SftpProblem(SftpProblem.Kind.FAILED, "This upload has ended.")
+            end()
+            Files.move(prepared, to, REPLACE_EXISTING)
+        }
+
+        @Synchronized fun drop() {
+            if (over) return
+            end()
+            Files.deleteIfExists(prepared)
+        }
+
+        private fun end() {
+            over = true
+            channel.close()
+            uploads.remove(place, this)
+        }
     }
+
+    /** Runs now and then, so that parts nobody comes back for do not stay on the disk. */
+    fun dropExpired() = uploads.values.filter { it.expired() }.forEach { it.drop() }
 
     private companion object {
         const val ID = 12
         const val CHECK_DISK_EVERY = 64L * 1024 * 1024
+
+        /** Below this, starting again costs nothing. */
+        const val KEEP_FROM = 1024L * 1024
+        const val KEEP_MS = 60 * 60_000L
+
+        /** Less than the 20 s after which FileZilla tries again. */
+        const val SILENT_MS = 10_000L
         const val LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"
         val random = SecureRandom()
 

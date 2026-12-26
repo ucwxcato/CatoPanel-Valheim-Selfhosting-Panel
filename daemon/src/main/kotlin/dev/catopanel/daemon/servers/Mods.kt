@@ -4,6 +4,7 @@ import dev.catopanel.core.launch.BepInExState
 import dev.catopanel.core.launch.Runner
 import dev.catopanel.core.mods.ClientLabel
 import dev.catopanel.core.mods.HeldMod
+import dev.catopanel.core.mods.ModLimits
 import dev.catopanel.core.mods.ModRef
 import dev.catopanel.core.mods.ModSite
 import dev.catopanel.core.mods.ModStep
@@ -624,12 +625,12 @@ class ModService(
         if (free < host.minFreeDiskBytes) throw conflict("DISK_FULL", "There is not enough free disk space for this.")
     }
 
-    private fun tooLarge() = ProblemException(HttpStatusCode.PayloadTooLarge, "TOO_LARGE", "The file is larger than 256 MB.")
+    private fun tooLarge() = ProblemException(HttpStatusCode.PayloadTooLarge, "TOO_LARGE", "The file is larger than ${MAX_UPLOAD / (1024 * 1024)} MB.")
 
     private companion object {
         val NOTES = mapOf("mods.install" to "Mod installed", "mods.enable" to "Mod turned on", "mods.disable" to "Mod turned off", "mods.remove" to "Mod removed", "mods.pack.remove" to "BepInEx removed")
         const val PLAN_MS = 15 * 60_000L
-        const val MAX_UPLOAD = 256L * 1024 * 1024
+        const val MAX_UPLOAD = ModLimits.ARCHIVE_BYTES
         const val MAX_TOGETHER = 1024L * 1024 * 1024
     }
 }

@@ -14,6 +14,7 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.nio.channels.FileChannel
 import java.nio.channels.SeekableByteChannel
 import java.nio.file.Path
@@ -106,6 +107,33 @@ class SftpProtocolTest {
         }
         assertTrue(answers(*Array(100) { upload }).count { it == 4 } > 0)
         assertEquals(0, open)
+    }
+
+    /** FileZilla gives up after 20 s without an answer, also while it is still sending. */
+    @Test
+    fun `every piece of a steady upload is answered at once`() {
+        val piece = ByteArray(32 * 1024)
+        val packets = listOf(hello, packet(3) { writeInt(1); text("a"); writeInt(2 or 8); writeInt(0) }) +
+            List(50) { packet(6) { writeInt(2); writeInt(4); writeInt(1); writeLong(it * 32L * 1024); writeInt(piece.size); write(piece) } }
+        val out = ByteArrayOutputStream()
+        fun answered() = DataInputStream(out.toByteArray().inputStream()).run { generateSequence { if (available() > 0) readNBytes(readInt()) else null }.count() }
+        val seen = mutableListOf<Int>()
+        // There is always more waiting, and each read gives one packet.
+        val steady = object : InputStream() {
+            private var next = 0
+            private var left = InputStream.nullInputStream()
+            override fun available() = 1
+            override fun read(): Int = error("not used")
+            override fun read(bytes: ByteArray, offset: Int, size: Int): Int {
+                if (left.available() == 0) {
+                    seen += answered()
+                    left = packets.getOrNull(next++)?.inputStream() ?: return -1
+                }
+                return left.read(bytes, offset, size)
+            }
+        }
+        SftpProtocol(account, steady, out).run()
+        assertEquals((0..packets.size).toList(), seen.take(packets.size + 1))
     }
 
     @Test

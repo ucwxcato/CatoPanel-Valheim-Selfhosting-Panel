@@ -42,8 +42,12 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
-/** @property checkMs how often it is checked that people are still allowed in; within 5 s is promised */
-data class SftpLimits(val perOwner: Int = 4, val signedIn: Int = 30, val connections: Int = 60, val perAddress: Int = 12, val checkMs: Long = 3_000)
+/**
+ * One FileZilla uses up to 4 connections, and after a hiccup the dead ones count for a while.
+ *
+ * @property checkMs how often it is checked that people are still allowed in; within 5 s is promised
+ */
+data class SftpLimits(val perOwner: Int = 10, val signedIn: Int = 40, val connections: Int = 80, val perAddress: Int = 24, val checkMs: Long = 3_000)
 
 /**
  * SSH with a password and the `sftp` subsystem, and nothing else: what is not listed here is not there. This port
@@ -195,7 +199,7 @@ class SftpServer(bind: String, port: Int, private val hostKey: KeyPair, private 
     companion object {
         private val log = LoggerFactory.getLogger(SftpServer::class.java)
         private val CONNECTION = AttributeRepository.AttributeKey<String>()
-        private const val UNUSED_NANOS = 60_000_000_000L
+        private const val UNUSED_NANOS = 30_000_000_000L
 
         /** Made once and then kept, because people's apps warn loudly when it changes. */
         fun hostKey(file: Path): KeyPair {

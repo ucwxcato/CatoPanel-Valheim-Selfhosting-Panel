@@ -70,8 +70,6 @@ class SftpProtocol(private val account: SftpAccount, input: InputStream, output:
 
     /** Null at the end of the connection. */
     private fun next(): DataInputStream? {
-        // Answers are collected while more requests are waiting, which clients send in bulk.
-        if (input.available() <= 0) output.flush()
         val size = try { input.readInt() } catch (_: EOFException) { return null }
         if (size !in 1..MAX_PACKET) throw IOException("An SFTP packet of $size bytes")
         return DataInputStream(input.readNBytes(size).also { if (it.size < size) return null }.inputStream())
@@ -249,6 +247,8 @@ class SftpProtocol(private val account: SftpAccount, input: InputStream, output:
         DataOutputStream(bytes).use { it.writeByte(type); it.fill() }
         DataOutputStream(output).writeInt(bytes.size())
         bytes.writeTo(output)
+        // Never held back until the client pauses: in a steady upload it does not, and FileZilla hangs up after 20 s.
+        output.flush()
     }
 
     private companion object {

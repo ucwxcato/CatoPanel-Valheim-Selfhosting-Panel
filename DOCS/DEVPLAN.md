@@ -677,7 +677,7 @@ Reference: PufferPanel `Files.vue` at `4973934`.
 - **Save** sends the hash that was loaded. If the file changed on disk, show the three-way view, never a silent overwrite. Warn before leaving with unsaved edits.
 - `.cfg` files open in the form view, with a switch to plain text.
 - **Delete** asks once and names the item; a folder also shows its file count. There is no recycle bin, and the dialog says so.
-- **Limits:** text 5 MB, upload 2 GB, archive to extract 256 MB, 50,000 entries for one folder action.
+- **Limits:** text 5 MB, upload 2 GB, archive to extract 600 MB, 50,000 entries for one folder action.
 - The editor lives in a shadow root. CodeMirror adds its styles to the page as `<style>` elements, which the content policy blocks; in a shadow root it uses style sheet objects, which are allowed.
 - **Upload** streams to a temp file in `staging`, then renames. It checks free disk space first and shows progress and cancel.
 - Without edit permission, the same screens are read-only with the reason shown.
@@ -708,10 +708,11 @@ The Files tab shows:
 - Close open sessions within 5 s when access is removed, the user is disabled or the password is replaced.
 - Offer the `sftp` subsystem and password login only. Refuse shell, exec, SCP, port forwarding, agent forwarding and SFTP extensions.
 - Refuse creating or following symlinks and hard links. Accept and ignore mode, owner and time changes, because many clients send them after an upload.
-- Writes go to a temp file. On close, run the policy and content checks, then rename into place. Discard it if the connection drops. A name ending in `.part` or `.filepart` is what clients use while uploading: it follows the rules of the name it will get (`a.dll.filepart` is code), and what has arrived is kept so that the upload can go on. The later rename is checked in full.
-- Resuming after a lost connection therefore works in clients that upload under such a name, as WinSCP does. FileZilla and OpenSSH write to the final name, so after a lost connection they start again; they can still continue a shorter file that is already there.
+- Writes go to a temp file. On close, run the policy and content checks, then rename into place. A name ending in `.part` or `.filepart` is what clients use while uploading: it follows the rules of the name it will get (`a.dll.filepart` is code), and what has arrived is kept so that the upload can go on. The later rename is checked in full.
+- Answer every request at once, never only when the client pauses. In a steady upload it does not pause, and FileZilla ends a connection that gave no answer for 20 s. This broke large uploads up to 0.1.3.
+- FileZilla and OpenSSH write to the final name. If their connection breaks, 1 MB or more of what arrived stays in staging for an hour. Only the person who sent it sees it, as a file of that size, so FileZilla goes on by itself. The game never sees it, and all checks still run when it is complete. An upload that has been silent for 10 s can be taken over by a newer connection, because a dead connection can look open for minutes. A restart of the panel discards these parts. Tested on 2026-12-26 with FileZilla 3.66.5: 468 MB with five cut connections arrived intact.
 - An SFTP upload can overwrite a file that is open in the browser editor. The editor's hash check then shows the conflict.
-- Limits: 10 failed logins per 10 min per IP, 4 sessions per user, 30 in total, 10 min idle, 30 s to log in, 2 GB per file, and the free-disk floor.
+- Limits: 10 failed logins per 10 min per IP, 10 sessions per user, 40 in total, 10 min idle, 30 s to log in, 2 GB per file, and the free-disk floor.
 - Audit logins, failures and every change, grouped by session. Do not audit listings. Guesses for names nobody has are recorded without the name, 100 per 10 min at most.
 
 **Exposure:** SFTP does not pass through Caddy, so its port faces the internet directly. It is **on by default** since 2026-12-26, at the owner's request; before that it was off. Nobody can sign in over it until they make an SFTP password in the panel. This puts an SSH parser in the same process as the panel, so keep the library patched and include it in the M9 security review.
@@ -756,7 +757,7 @@ The plan is kept in memory and staging for 15 minutes and belongs to the person 
 
 - Reject absolute paths, `..`, drive letters, symlinks and special entries, duplicate paths and case-insensitive collisions. Normalise `\` before checking.
 - Read Unix attributes with a library that exposes them, such as Apache Commons Compress. `java.util.zip` does not expose symlink modes.
-- Limits: 256 MB upload, 1 GB expanded, 5,000 entries, 100:1 ratio per entry over 1 MB. Count actual bytes, not declared sizes.
+- Limits: 600 MB for one archive (256 MB until 2026-12-26, which was too small for a real mod), 1 GB for a mod with all it needs, 1 GB expanded, 5,000 entries, 100:1 ratio per entry over 1 MB. Count actual bytes, not declared sizes.
 - Extract with `SafeRoot`. Ignore archive permissions; files are 0660 and never executable.
 - Record SHA-256 of the archive and every installed file. Thunderstore's API response showed no checksum, so this proves later changes, not publisher authenticity.
 

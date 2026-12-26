@@ -17,7 +17,7 @@ subprojects {
     apply(plugin = "org.jetbrains.kotlin.jvm")
 
     group = "dev.catopanel"
-    version = providers.gradleProperty("panelVersion").getOrElse("0.1.1")
+    version = providers.gradleProperty("panelVersion").getOrElse("0.1.4")
 
     dependencyLocking { lockAllConfigurations() }
 

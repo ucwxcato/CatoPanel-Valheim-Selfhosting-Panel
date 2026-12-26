@@ -313,6 +313,65 @@ class SftpTest {
         assertEquals("old text and new", root.resolve("$CONFIG/a.cfg").readText())
     }
 
+    /** What FileZilla does when a connection breaks: it asks how much is there, and goes on after that. */
+    @Test
+    fun `a large upload goes on over a new connection`() = sftp {
+        val owner = signedIn("Owner")
+        val password = owner.newPassword()
+        val path = "game/BepInEx/plugins/Large.dll"
+        val content = ByteArray(5_000_000) { (it * 31 / 7).toByte() }.also { it[0] = 'M'.code.toByte(); it[1] = 'Z'.code.toByte() }
+        fun SftpClient.some(handle: SftpClient.Handle, from: Int, to: Int) { for (at in from until to step 30_000) write(handle, at.toLong(), content, at, minOf(30_000, to - at)) }
+        root.resolve(path).writeText("MZ old")
+
+        // The connection ends, and we are told.
+        val first = connect("Owner.$HALL", password)
+        files(first).let { it.some(it.open(path, OpenMode.Write, OpenMode.Create, OpenMode.Truncate), 0, 2_100_000) }
+        first.close(true)
+        val client = files(connect("Owner.$HALL", password))
+        soon("the part shows") { client.stat(path).size == 2_100_000L }
+        assertEquals(2_100_000L, client.readDir("game/BepInEx/plugins").single { it.filename == "Large.dll" }.attributes.size)
+        assertEquals("MZ old", root.resolve(path).readText(), "the game still has the old one")
+
+        // The connection goes silent. Nobody tells us, and it still looks open.
+        val silent = client.open(path, OpenMode.Write)
+        client.some(silent, 2_100_000, 3_900_000)
+        val third = files(connect("Owner.$HALL", password))
+        assertEquals(6L, third.stat(path).size, "one that is running is not touched")
+        now += 11_000
+        assertEquals(3_900_000L, third.stat(path).size)
+        val last = third.open(path, OpenMode.Write)
+        assertTrue("another connection" in status { client.write(silent, 0, content, 0, 10) }.second)
+        third.some(last, 3_900_000, content.size)
+        third.close(last)
+        assertArrayEquals(content, root.resolve(path).readBytes())
+        assertEquals(emptyList<String>(), staged())
+        assertEquals(content.size.toLong(), third.stat(path).size)
+    }
+
+    @Test
+    fun `a part that is left alone goes away, and nobody else sees it`() = sftp {
+        val owner = signedIn("Owner")
+        val password = owner.newPassword()
+        val path = "game/BepInEx/plugins/Large.dll"
+        fun leave() = connect("Owner.$HALL", password).let { session ->
+            files(session).let { it.write(it.open(path, OpenMode.Write, OpenMode.Create), 0, ByteArray(30_000), 0, 30_000); it.write(it.open(path, OpenMode.Write, OpenMode.Create), 1_500_000, ByteArray(30_000), 0, 30_000) }
+            session.close(true)
+        }
+        leave()
+        val client = files(connect("Owner.$HALL", password))
+        soon("the part shows") { runCatching { client.stat(path).size }.getOrNull() == 1_530_000L }
+        soon("only that one is kept") { staged().size == 1 }
+        val other = client(someone("viking", *FILES), "viking")
+        assertEquals(SftpConstants.SSH_FX_NO_SUCH_FILE, status { other.stat(path) }.first)
+        client.remove(path)
+        assertEquals(emptyList<String>(), staged())
+        leave()
+        soon("it is kept again") { staged().size == 1 && runCatching { client.stat(path) }.isSuccess }
+        now += 61 * 60_000
+        services.sftp.dropExpired()
+        assertEquals(emptyList<String>(), staged())
+    }
+
     @Test
     fun `losing access ends the connection`() = sftp {
         val owner = signedIn("Owner")
@@ -365,9 +424,9 @@ class SftpTest {
     }
 
     @Test
-    fun `four connections each`() = sftp {
+    fun `ten connections each`() = sftp {
         val password = signedIn("Owner").newPassword()
-        val open = List(4) { connect("Owner.$HALL", password) }
+        val open = List(10) { connect("Owner.$HALL", password) }
         refused("Owner.$HALL", password)
         assertTrue(open.all { it.isOpen })
         open.first().close()
