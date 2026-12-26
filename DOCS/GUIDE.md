@@ -50,6 +50,22 @@ sudo systemctl reload caddy
 
 Use a name of its own, such as `panel.example.com`, not a folder of another website.
 
+**With Cloudflare**, set the name's record to *DNS only* (grey cloud). While it is *Proxied* (orange cloud), SFTP does not work under that name, uploads over 100 MB fail on the free plan, and the panel sees Cloudflare's address instead of each person's. Then one person's wrong passwords can lock out others.
+
+### Changing the address
+
+1. Point the new name at the machine, and change the name in `/etc/caddy/Caddyfile`.
+2. Change `publicOrigin` in `/etc/catopanel/catopanel.yaml`, with `https://` and no path.
+3. Run:
+
+```bash
+sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
+sudo systemctl restart catopanel
+sudo catopanel doctor
+```
+
+Everyone signs in again, and unused invite links must be made again. Games go on.
+
 ### Trying it without a name
 
 Answer `http://localhost:8420` when the installer asks for the address. Then, on your own computer:
@@ -58,7 +74,7 @@ Answer `http://localhost:8420` when the installer asks for the address. Then, on
 ssh -L 8420:127.0.0.1:8420 you@your-machine
 ```
 
-and open `http://localhost:8420` there. To change the address later, edit `publicOrigin` in `/etc/catopanel/catopanel.yaml` and run `sudo systemctl restart catopanel`.
+and open `http://localhost:8420` there. When you have a name, see [Changing the address](#changing-the-address).
 
 ## 3. Firewall
 

@@ -1,6 +1,6 @@
 # CatoPanel: Development Plan
 
-> **Status:** M0 is done: results are in [evidence/m0/RESULTS.md](evidence/m0/RESULTS.md). M1 to M8 are built. M8 is measured, except the parts named in [its results](evidence/m8/RESULTS.md). Installing on the real host (M9) is still to come.
+> **Status:** M0 is done: results are in [evidence/m0/RESULTS.md](evidence/m0/RESULTS.md). M1 to M8 are built. M8 is measured, except the parts named in [its results](evidence/m8/RESULTS.md). M9 is under way: the panel is installed and public on the real host. The security review, the test with a sub-admin and the final acceptance are open.
 >
 > **Purpose:** Let an owner and their invited sub-admins run modded or vanilla Valheim dedicated servers on one Linux host, without hand-editing launch commands.
 >
@@ -1473,12 +1473,13 @@ ss -ltnp | grep 8420                                  # loopback only
 
 Each step on the host needs the owner's go-ahead.
 
-- [ ] Preflight with `ctl doctor`: memory, disk, ports, versions and conflicts. No changes.
-- [ ] Security review of the sign-in, permission, upload, file and SFTP code. Fix every high finding before going public.
-- [ ] Install beside PufferPanel. Create the owner through an SSH tunnel, and offer two-factor, before the site is public.
-- [ ] Owner points a subdomain at the host. Add the Caddy site, validate, reload, and confirm existing sites still work.
-- [ ] Invite one sub-admin from an outside network and test their limits. Confirm from an outside machine that 8420 is unreachable on the public address.
-- [ ] SFTP is on (the owner asked for it on 2026-12-26). Test it from outside as the sub-admin.
+- [x] Preflight: memory, disk, ports, versions and conflicts. No changes. Done on 2026-12-26; `doctor` reports nothing wrong after the install.
+- [ ] Security review of the sign-in, permission, upload, file and SFTP code. Fix every high finding. The owner chose to go public before this review, on 2026-12-26, so it is the first thing still to do.
+- [x] Install beside PufferPanel, and create the owner. Done on 2026-12-26, and upgraded once to 0.1.1 in 6 s; PufferPanel and its game kept their processes.
+- [x] Owner points a subdomain at the host. Add the Caddy site, validate, reload, and confirm existing sites still work. Done on 2026-12-26. The record must not go through Cloudflare's proxy; the guide says why.
+- [x] Confirm from an outside machine that 8420 is unreachable on the public address. Done on 2026-12-26.
+- [ ] Invite one sub-admin from an outside network and test their limits.
+- [ ] SFTP is on (the owner asked for it on 2026-12-26). The port answers from outside; still to test as the sub-admin.
 - [ ] Repeat the sandbox, polkit, cgroup and console checks with the fake server. Start and stop only CatoPanel's own units.
 - [ ] **Accept:** the owner creates a server in the panel, joins it and sees it survive a panel restart; the sub-admin can do what their role allows and no more; other services show unchanged start times.
 
@@ -1501,7 +1502,6 @@ ssh cato-host 'ss -lunp | grep valheim_server'                                  
 | Password optional for private servers | Required | Owner, after v1 |
 | Separate UID per server | Shared `valheim` user | Owner, if servers have mutually untrusted admins |
 | Backup and restore phase | Not in v1 | Separate plan |
-| Subdomain for the panel | `panel.example.com` placeholder | Owner, before M9 |
 | Project license | None chosen | Owner, before publishing |
 
 ---

@@ -10,7 +10,7 @@ A web panel for running Valheim dedicated servers on your own Linux machine. Cre
 
 ## Status
 
-CatoPanel is new. It has been tested on a clean Ubuntu 24.04 with the real game and real mods, but it has not yet run for a long time with real players. Keep your own backups of worlds you care about.
+CatoPanel is new. It has been tested on a clean Ubuntu 24.04 with the real game and real mods, and is in use on a first real server, but it has not yet run for a long time with real players. A full security review is still to come. Keep your own backups of worlds you care about.
 
 Not included:
 
