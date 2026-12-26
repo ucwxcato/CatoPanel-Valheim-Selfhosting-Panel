@@ -34,7 +34,7 @@ Stop test servers and build daemons as soon as a test is done, then run `wsl --t
 |---|---|
 | `contracts/` | `openapi.yaml` (API source of truth) and test fixtures |
 | `core/` | Pure Kotlin logic. No Ktor, database, file or process access |
-| `host/` | Linux adapters: systemd, SteamCMD, files, SFTP, logs, stats, Thunderstore |
+| `host/` | Linux adapters: systemd, SteamCMD, files, SFTP, logs, stats, Thunderstore and Hexium |
 | `daemon/` | Ktor app, auth, routes, services, database, migrations |
 | `ctl/` | Admin command line |
 | `frontend/` | React app |

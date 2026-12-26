@@ -285,6 +285,7 @@ class ModTest {
         assertEquals(listOf("My_Mod null on"), owner.install(plain).json().shown())
         assertTrue(plugins.resolve("My_Mod/My.dll").exists())
         packages.problem = null
+        assertEquals("my_first_mod", upload("my-first-mod.zip", zip("My.dll" to "MZ")).json().list("steps").single().text("key"), "not a mod by my-first")
         val named = upload("B-Thing-1.0.0.zip", zip("Thing.dll" to "MZ", "manifest.json" to """{"name":"Thing","version_number":"1.0.0","dependencies":["A-Lib-1.0.0"]}""")).json()
         assertEquals(listOf("A-Lib 1.0.0", "B-Thing 1.0.0"), named.list("steps").map { "${it.text("key")} ${it.text("version")}" })
         assertEquals("UPLOAD", owner.install(named).json().mod("Thing").text("source"))
@@ -295,6 +296,46 @@ class ModTest {
         assertEquals("400 BAD_MOD", upload("denikson-BepInExPack_Valheim-5.4.1.zip", zip("a.dll" to "MZ")).code())
         assertEquals("400 BAD_MOD", upload("x.zip", zip(*FakePackages.pack().toList().toTypedArray())).code())
         assertEquals(0, Files.list(paths.staging).use { it.count() })
+    }
+
+    @Test
+    fun `a mod from Hexium stays with Hexium, and what it needs may come from either`() = panel.test {
+        val owner = ready()
+        hexium.offer("J-C-Harvest-1.0.0", "J-C-Tools-1.0.0", "A-Lib-1.5.0", "denikson-BepInExPack_Valheim-5.4.2300", categories = listOf("Client & Server"))
+        hexium.offer("J-C-Tools-1.0.0")
+        val plan = owner.plan("https://valheim.hexium.gg/mods/J-C/Harvest")
+        assertEquals(setOf("J-C-Harvest HEXIUM", "J-C-Tools HEXIUM", "A-Lib THUNDERSTORE"), plan.list("steps").map { "${it.text("key")} ${it.text("source")}" }.toSet())
+        assertEquals(listOf("Lib comes from Thunderstore, because Hexium does not have the version that is needed."), plan.texts("warnings"))
+        val mods = owner.install(plan).json()
+        assertEquals("HEXIUM" to "BOTH", mods.mod("Harvest").text("source") to mods.mod("Harvest").text("label"))
+        assertTrue(plugins.resolve("J-C-Harvest/Harvest.dll").exists())
+
+        // The same name on the other site may be somebody else's mod.
+        packages.offer("J-C-Harvest-9.0.0", files = mapOf("Harvest.dll" to "MZ other"))
+        hexium.offer("J-C-Harvest-1.1.0")
+        assertEquals("1.1.0", owner.send("GET", "/servers/$hall/mods/newest").json().at("versions")!!.text("J-C-Harvest"))
+        assertEquals(listOf("1.1.0 HEXIUM"), owner.plan("J-C-Harvest").list("steps").map { "${it.text("version")} ${it.text("source")}" })
+        val other = owner.plan("https://thunderstore.io/c/valheim/p/J-C/Harvest/")
+        assertTrue(other.texts("warnings").single().startsWith("The Harvest on this server came from Hexium. This replaces it with the one from Thunderstore."))
+        assertEquals("THUNDERSTORE", owner.install(other).json().mod("Harvest").text("source"))
+    }
+
+    @Test
+    fun `a site that is down is not replaced by the other one`() = panel.test {
+        val owner = ready()
+        suspend fun answer(mod: String) = owner.send("POST", "/servers/$hall/mods/plan", """{"package":"$mod"}""").code()
+        hexium.offer("A-Boats-3.0.0")
+        hexium.offer("H-Only-1.0.0")
+        // A link means that site and no other. A name is looked for on both.
+        assertEquals("400 BAD_MOD", answer("https://valheim.hexium.gg/mods/A/Lib"))
+        assertEquals("400 BAD_MOD", answer("https://thunderstore.io/c/valheim/p/H/Only/"))
+        assertEquals("HEXIUM", owner.plan("H-Only").list("steps").single().text("source"))
+        owner.add("H-Only")
+        owner.add("A-Lib-1.0.0")
+        packages.problem = "Thunderstore could not be reached."
+        assertEquals("400 BAD_MOD", answer("A-Boats"))
+        val newest = owner.send("GET", "/servers/$hall/mods/newest").json()
+        assertEquals("1.0.0" to "Thunderstore could not be reached.", newest.at("versions")!!.text("H-Only") to newest.text("problem"))
     }
 
     @Test

@@ -1089,7 +1089,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description Asks Thunderstore, whose answers are kept for 10 minutes. */
+        /** @description Asks Thunderstore and Hexium, whose answers are kept for 10 minutes. */
         get: operations["getNewestMods"];
         put?: never;
         post?: never;
@@ -1245,7 +1245,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** @description Without a label, the one from Thunderstore counts again. */
+        /** @description Without a label, the one from the mod's site counts again. */
         put: operations["setModLabel"];
         post?: never;
         delete?: never;
@@ -1666,7 +1666,7 @@ export interface components {
             }[];
         };
         /**
-         * @description Who needs the mod, as its author says on Thunderstore.
+         * @description Who needs the mod, as its author says on the mod's site.
          * @enum {string}
          */
         ClientLabel: "SERVER" | "CLIENT" | "BOTH" | "UNKNOWN";
@@ -1691,7 +1691,7 @@ export interface components {
             /** @description Missing if the zip file did not say. */
             version?: string;
             /** @enum {string} */
-            source: "THUNDERSTORE" | "UPLOAD";
+            source: "THUNDERSTORE" | "HEXIUM" | "UPLOAD";
             enabled: boolean;
             installedAt: components["schemas"]["EpochMillis"];
             label: components["schemas"]["ClientLabel"];
@@ -1738,6 +1738,11 @@ export interface components {
                 skipped: string[];
                 /** Format: int64 */
                 bytes: number;
+                /**
+                 * @description Missing for a mod that is only switched on.
+                 * @enum {string}
+                 */
+                source?: "THUNDERSTORE" | "HEXIUM" | "UPLOAD";
             }[];
         };
         CreateServer: {
@@ -3821,7 +3826,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The newest version of each mod that is on Thunderstore. */
+            /** @description The newest version of each mod, on the site it came from. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3849,7 +3854,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description `Author-Mod`, `Author-Mod-1.2.3` or the address of its page on Thunderstore. */
+                    /** @description `Author-Mod`, `Author-Mod-1.2.3` or the address of its page on Thunderstore or Hexium. A name is looked for on Thunderstore first. */
                     package: string;
                 };
             };

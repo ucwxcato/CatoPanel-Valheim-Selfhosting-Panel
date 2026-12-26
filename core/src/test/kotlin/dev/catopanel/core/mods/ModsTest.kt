@@ -14,7 +14,13 @@ class ModsTest {
         for (text in listOf("ValheimModding-Jotunn", " ValheimModding-Jotunn ", "https://thunderstore.io/c/valheim/p/ValheimModding/Jotunn/", "https://valheim.thunderstore.io/package/ValheimModding/Jotunn", "https://thunderstore.io/c/valheim/p/ValheimModding/Jotunn/versions/?x=1#y")) assertEquals(plain, ref(text), text)
         val exact = plain.copy(version = ModVersion(2, 20, 0))
         for (text in listOf("ValheimModding-Jotunn-2.20.0", "https://thunderstore.io/package/ValheimModding/Jotunn/2.20.0/", "https://thunderstore.io/package/download/ValheimModding/Jotunn/2.20.0/", "https://thunderstore.io/c/valheim/p/ValheimModding/Jotunn/v/2.20.0/")) assertEquals(exact, ref(text), text)
-        for (text in listOf("", "Jotunn", "a-b-c", "a-b-1.0", "a-b-1.0.0-x", "../a-b", "a/b-c", "https://evil.example/package/a/b/", "https://thunderstore.io.evil.example/package/a/b/", "file:///package/a/b", "https://thunderstore.io/package/a", "https://thunderstore.io/package/../x/", "a-b-99999999999.0.0")) assertNull(ModRef.parse(text), text)
+        for (text in listOf("", "Jotunn", "-b-c", "a--b-c", "a..b-c", "..-c", ".a-c", "a-b-1.0", "a-b-1.0.0-x", "../a-b", "a/b-c", "https://evil.example/package/a/b/", "https://thunderstore.io.evil.example/package/a/b/", "file:///package/a/b", "https://thunderstore.io/package/a", "https://thunderstore.io/package/../x/", "a-b-99999999999.0.0", "https://hexium.gg.evil.example/mods/a/b", "https://lethal.hexium.gg/mods/a/b", "https://cdn.hexium.gg/upload/1/1.0.0.zip", "https://valheim.hexium.gg/mods/a", "https://valheim.hexium.gg/mods/../b", "https://valheim.hexium.gg/p/a/b")) assertNull(ModRef.parse(text), text)
+        for (text in listOf("https://valheim.hexium.gg/mods/ValheimModding/Jotunn", "https://hexium.gg/mods/ValheimModding/Jotunn/?tab=files#x")) assertEquals(plain to ModSite.HEXIUM, ref(text) to ModSite.of(text), text)
+        assertEquals(listOf(ModSite.THUNDERSTORE, null, null), listOf("https://thunderstore.io/c/valheim/p/a/b/", "a-b", "https://evil.example/mods/a/b").map(ModSite::of))
+        // Authors on Hexium. The name of the mod is always what follows the last hyphen.
+        assertEquals(ModRef("JC-Modding", "AreaHarvester", ModVersion(1, 0, 2)), ref("JC-Modding-AreaHarvester-1.0.2"))
+        assertEquals(ModRef("Vlad-00003", "WishboneHighlight"), ref("https://valheim.hexium.gg/mods/Vlad-00003/WishboneHighlight"))
+        assertEquals(ModRef("Kurios.ZeuS", "JavaHeim"), ref("Kurios.ZeuS-JavaHeim"))
         assertTrue(ModVersion(1, 10, 0) > ModVersion(1, 9, 9))
     }
 
@@ -44,6 +50,14 @@ class ModsTest {
     @Test
     fun `labels come from the author's categories`() {
         assertEquals(listOf(ClientLabel.SERVER, ClientLabel.CLIENT, ClientLabel.BOTH, ClientLabel.UNKNOWN), listOf(listOf("Server-side"), listOf("Mods", "Client-side"), listOf("Server-side", "Client-side"), listOf("Libraries")).map(ClientLabel::of))
+        assertEquals(listOf(ClientLabel.SERVER, ClientLabel.CLIENT, ClientLabel.BOTH, ClientLabel.BOTH), listOf("Server-only", "Client-only", "Client & Server", "Client (& Server)").map { ClientLabel.of(listOf("Mechanics", it)) }, "Hexium")
+    }
+
+    @Test
+    fun `switches on a needed mod whose author has a hyphen`() {
+        val held = held(mod("J-C-Lib-1.0.0", false))
+        val steps = resolveMods(OfferedMod(ref("A-X-1.0.0"), listOf(ref("J-C-Lib-1.0.0"))), held) { null }.steps
+        assertEquals(ModRef("J-C", "Lib", ModVersion(1, 0, 0)), steps.first { it.kind == StepKind.ENABLE }.ref)
     }
 
     private val store = mapOf(
@@ -62,7 +76,7 @@ class ModsTest {
     fun `takes what is needed, once, in the highest version asked for`() {
         assertEquals(listOf("INSTALL A-Mid-1.0.0", "INSTALL A-Lib-1.5.0", "INSTALL A-Top-1.0.0") to emptyList<String>(), plan("A-Top-1.0.0"))
         assertEquals(listOf("INSTALL A-Pool-1.0.0", "INSTALL A-Loop-1.0.0"), plan("A-Loop-1.0.0").first)
-        assertEquals(listOf("INSTALL A-Lost-1.0.0") to listOf("Lost needs Gone 1.0.0, which could not be found on Thunderstore."), plan("A-Lost-1.0.0"))
+        assertEquals(listOf("INSTALL A-Lost-1.0.0") to listOf("Lost needs Gone 1.0.0, which could not be found."), plan("A-Lost-1.0.0"))
     }
 
     @Test

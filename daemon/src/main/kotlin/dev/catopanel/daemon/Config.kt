@@ -20,6 +20,7 @@ data class PanelConfig(
     val limits: LimitsConfig = LimitsConfig(),
     val retention: RetentionConfig = RetentionConfig(),
     val thunderstore: ThunderstoreConfig = ThunderstoreConfig(),
+    val hexium: HexiumConfig = HexiumConfig(),
 )
 
 @Serializable
@@ -79,6 +80,9 @@ data class RetentionConfig(val auditDays: Int = 180, val consoleRotations: Int =
 
 @Serializable
 data class ThunderstoreConfig(val enabled: Boolean = true)
+
+@Serializable
+data class HexiumConfig(val enabled: Boolean = true)
 
 /** With what people connect to filled in. */
 fun SftpConfig.withHost(server: ServerConfig) = copy(publicHost = publicHost ?: URI(server.publicOrigin).host)

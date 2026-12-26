@@ -47,6 +47,7 @@ fun main() {
         "Example-Better_Boats-1.2.0", "Example-Boat_Library-1.0.0", categories = listOf("Server-side", "Client-side"),
         files = mapOf("plugins/BetterBoats.dll" to "MZ", "config/example.boats.cfg" to "[Boats]\nSpeed = 2\n", "README.md" to "Boats"),
     )
+    panel.hexium.offer("North-Wind-Sails-1.0.0", categories = listOf("Client & Server"))
     // What a mod or a player with a clever name could write.
     Files.createDirectories(panel.paths.logs("desktophall1"))
     panel.systemd.print("desktophall1", "\u001B[31mGot character ZDOID from <img src=x onerror=alert(1)>\u001B[0m : 1:1")

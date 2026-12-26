@@ -52,6 +52,7 @@ Later work must not silently reopen these. "Changed" marks a departure from the 
 | D19 | **Built-in SFTP, with connection details shown in the panel.** It uses a separate generated SFTP password, never the account password. | Requested by the owner on 2026-12-25. PufferPanel accepts the account password over SFTP, which would skip two-factor for people who turn it on, and puts the panel password in SFTP apps. |
 | D20 | **New servers get the newest BepInEx pack by default.** Vanilla stays available in the create form. "Newest" is decided once, at creation; existing servers are never updated on their own. | Requested by the owner on 2026-12-25. An automatic update could break a working set of mods. |
 | D21 | **No import from PufferPanel.** The owner creates servers in the panel and uploads the worlds. | Decided by the owner on 2026-12-26. Replaces the `ctl import-pufferpanel` command and the cutover steps of M9. |
+| D22 | **Mods come from Thunderstore and Hexium.** A link decides the site. An installed mod is updated from the site it came from. BepInEx itself always comes from Thunderstore. | Requested by the owner on 2026-12-26, because many authors are moving to Hexium. The sites have separate accounts, so the same name can belong to different people. |
 
 ### Version baseline
 
@@ -113,7 +114,7 @@ Exposed 1.x lives under `org.jetbrains.exposed.v1.*`. Pre-1.0 examples with `org
 1. **First run:** root runs the installer, then creates the owner from the CLI. There is no web setup page to race for.
 2. **Create a server:** name, world, ports, password, and *Install BepInEx* (on by default). The panel checks port conflicts, creates directories, runs SteamCMD with live progress, then installs the newest BepInEx pack.
 3. **Change a setting:** edits save as a draft. *Review* shows a field diff, the exact command and its warnings. *Apply* makes the draft the server's settings. They are used at the next start from the panel, and a badge stays until then.
-4. **Add a mod:** paste a Thunderstore reference or upload a zip. The panel shows a plan with dependencies, files, conflicts and client requirement. Confirm to install.
+4. **Add a mod:** paste a Thunderstore or Hexium link, or upload a zip. The panel shows a plan with dependencies, files, conflicts and client requirement. Confirm to install.
 5. **Invite a sub-admin:** pick a role preset, adjust permissions, copy a one-time link. The friend opens it and sets a password. Two-factor is offered, with a clear *Not now*.
 
 ### Layout
@@ -726,11 +727,20 @@ The Files tab shows:
 | Source | Flow |
 |---|---|
 | Thunderstore | Accept `Namespace-Name`, `Namespace-Name-1.2.3` or a package URL. Read `/api/experimental/package/{ns}/{name}/[{version}/]`, then download |
+| Hexium | The same, at `hexium.gg`, for links like `https://valheim.hexium.gg/mods/{ns}/{name}`. Its API copies Thunderstore's |
 | Zip upload | Same pipeline. `manifest.json` optional; without one, mark as **Unmanaged** with unknown dependencies |
 
 Without a manifest, the file name is the mod's name. A name like `Author-Mod-1.2.3.zip`, as Thunderstore downloads have, also tells the author. The BepInEx pack is refused both ways.
 
-Categories and the deprecated mark are only in the answer about the package, not in the one about a version. A mod that is deprecated or not listed for Valheim gives a warning. Both the BepInEx pack and Jotunn were fetched from this endpoint on 2026-12-24. It is labelled experimental, so isolate it behind `PackageSource`, cache responses for 10 minutes, and keep zip upload working when it is down. Allow HTTPS only, and only to `thunderstore.io` and `ccdn.thunderstore.io`, re-checked on every redirect.
+Categories and the deprecated mark are only in the answer about the package, not in the one about a version. A mod that is deprecated or not listed for Valheim gives a warning. Both the BepInEx pack and Jotunn were fetched from this endpoint on 2026-12-24. It is labelled experimental, so isolate it behind `PackageSource`, cache responses for 10 minutes, and keep zip upload working when it is down. Allow HTTPS only, and only to `thunderstore.io` and `ccdn.thunderstore.io`, re-checked on every redirect. For Hexium those are `hexium.gg` and `cdn.hexium.gg`.
+
+**Two sites (D22):**
+
+- A link asks only its own site. A plain name asks the site an installed copy came from, then Thunderstore, then Hexium.
+- What a mod needs is looked for first where the installed copy came from, then on the mod's own site, then on the other.
+- The next site is asked only if the one before has no such mod. If a site is down, the check fails instead of taking a mod from elsewhere.
+- The plan shows the site of every mod, and warns when a needed mod comes from the other site or when an installed mod changes site.
+- Checked on 2026-12-26 against Hexium's 3,133 Valheim mods: authors there can have hyphens and dots (`JC-Modding`), names of mods cannot. So in `Author-Mod` the mod is what follows the last hyphen. 11 mods have a test version such as `0.1.0-beta.2` as their newest; the panel refuses those and says why.
 
 ### Archive pipeline
 
@@ -780,12 +790,12 @@ The plan is kept in memory and staging for 15 minutes and belongs to the person 
 
 | Label | Source |
 |---|---|
-| **Server only** | Category `Server-side` without `Client-side` |
-| **Client only** | Category `Client-side` without `Server-side` |
-| **Server and clients** | Both categories |
+| **Server only** | Category `Server-side` without `Client-side`; on Hexium `Server-only` |
+| **Client only** | Category `Client-side` without `Server-side`; on Hexium `Client-only` |
+| **Server and clients** | Both categories; on Hexium `Client & Server` or `Client (& Server)` |
 | **Unknown** | Neither, or a plain zip |
 
-Categories are author-supplied, so show the label as "according to Thunderstore" and allow a manual override with a note. When crossplay is on, warn for *Server and clients* and *Unknown*.
+Categories are author-supplied, so show the label as the author's own and allow a manual override with a note. When crossplay is on, warn for *Server and clients* and *Unknown*.
 
 ---
 
@@ -956,7 +966,7 @@ Base path `/api/v1`. JSON only, except uploads. Errors use `application/problem+
 | `GET /servers/{id}/files/versions?path=`, `GET /servers/{id}/files/versions/{versionId}` | `server.files.view` | Edit history |
 | `GET, PUT /servers/{id}/configs?path=` | `server.files.*` | Parsed sections and entries |
 | `GET /servers/{id}/mods` | `server.mods.view` | |
-| `GET /servers/{id}/mods/newest` | `server.mods.view` | Newest versions on Thunderstore |
+| `GET /servers/{id}/mods/newest` | `server.mods.view` | Newest versions on the sites the mods came from |
 | `POST /servers/{id}/mods/plan`, `/mods/plan/upload` | `server.mods.manage` | Package ref, or a zip file as the body; returns plan and hash |
 | `DELETE /servers/{id}/mods/plan/{planId}` | `server.mods.manage` | Drop what was downloaded |
 | `POST /servers/{id}/mods/install` | `server.mods.manage` | Plan ID and hash; plans expire after 15 min |
@@ -1214,7 +1224,7 @@ panel.example.com {
 | SFTP password guessing | Limited per IP and audited; no account lockout | I |
 | World files changed while the server runs | Refused, saying the server must be stopped | I |
 | Crash halfway through a mod install | The next panel takes the half change back. Tested at every single rename | I |
-| Thunderstore down or malformed | Clear error; installed mods and zip upload unaffected | I |
+| Thunderstore or Hexium down or malformed | Clear error; installed mods and zip upload unaffected | I |
 | Thunderstore down while a server is created | Game install kept; retry or start without mods offered | I |
 | Sub-admin grants themselves more | `403`, audited | I |
 | Password stolen, two-factor on | Sign-in stops at the code step; attempts limited and audited | I, E |

@@ -60,7 +60,7 @@ fun resolveMods(wanted: OfferedMod, held: Map<String, HeldMod>, offer: (ModRef) 
             if (++asked > MAX_LOOKUPS) return Resolution(emptyList(), listOf("This mod needs too many others."))
             val found = offer(need)
             if (found == null) {
-                problems += "${mod.ref.name} needs ${need.name} $least, which could not be found on Thunderstore."
+                problems += "${mod.ref.name} needs ${need.name} $least, which could not be found."
                 continue
             }
             chosen[key] = found
@@ -72,7 +72,7 @@ fun resolveMods(wanted: OfferedMod, held: Map<String, HeldMod>, offer: (ModRef) 
         val have = held[mod.ref.key]
         ModStep(if (have == null) StepKind.INSTALL else StepKind.UPDATE, mod.ref, have?.version, neededBy[mod.ref.key])
     } + switched.values.filter { !it.enabled && it.key !in chosen }.map { have ->
-        ModStep(StepKind.ENABLE, ModRef(have.key.substringBefore('-'), have.key.substringAfter('-'), have.version), have.version, neededBy[have.key])
+        ModStep(StepKind.ENABLE, ModRef(have.key.substringBeforeLast('-', ""), have.key.substringAfterLast('-'), have.version), have.version, neededBy[have.key])
     }
     // What others need comes first.
     return Resolution(steps.reversed(), problems.toList())

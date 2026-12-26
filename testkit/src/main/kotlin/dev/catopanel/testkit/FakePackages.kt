@@ -2,6 +2,7 @@ package dev.catopanel.testkit
 
 import dev.catopanel.core.mods.BepInExPack
 import dev.catopanel.core.mods.ModRef
+import dev.catopanel.core.mods.ModSite
 import dev.catopanel.core.mods.ModVersion
 import dev.catopanel.host.mods.ModProblem
 import dev.catopanel.host.mods.NoSuchPackage
@@ -13,10 +14,10 @@ import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** Offers one small BepInEx pack, laid out like the real one, and whatever mods a test adds. */
-class FakePackages : PackageSource {
+class FakePackages(private val site: ModSite = ModSite.THUNDERSTORE) : PackageSource {
     @Volatile var version = "5.4.2360"
 
-    /** What the next calls fail with, as if Thunderstore were down. */
+    /** What the next calls fail with, as if the site were down. */
     @Volatile var problem: String? = null
     @Volatile var files: Map<String, String> = pack()
 
@@ -25,10 +26,10 @@ class FakePackages : PackageSource {
 
     /** [ref] is `Author-Name-1.2.3`. Without files it is one DLL that differs from version to version. */
     fun offer(ref: String, vararg requires: String, categories: List<String> = listOf("Server-side"), files: Map<String, String>? = null, deprecated: Boolean = false) {
-        val (namespace, name, version) = ref.split("-")
+        val (namespace, name, version) = checkNotNull(ModRef.parse(ref)).let { listOf(it.namespace, it.name, "${it.version}") }
         val manifest = """{"name":"$name","version_number":"$version","dependencies":[${requires.joinToString(",") { "\"$it\"" }}]}"""
         offers += Offer(
-            PackageVersion(namespace, name, version, "https://thunderstore.io/$ref", requires.map { checkNotNull(ModRef.parse(it)) }, categories, deprecated),
+            PackageVersion(namespace, name, version, "https://thunderstore.io/$ref", requires.map { checkNotNull(ModRef.parse(it)) }, categories, deprecated, site = site),
             (files ?: mapOf("$name.dll" to "MZ $ref")) + ("manifest.json" to manifest),
         )
     }
@@ -44,7 +45,7 @@ class FakePackages : PackageSource {
         return offers.map { it.version }.firstOrNull { it.namespace == namespace && it.name == name && it.version == version } ?: missing()
     }
 
-    private fun missing(): Nothing = throw NoSuchPackage("Thunderstore has no such mod or version. Check the name, capital letters too.")
+    private fun missing(): Nothing = throw NoSuchPackage("${site.title} has no such mod or version. Check the name, capital letters too.")
 
     override fun download(version: PackageVersion, target: Path, maxBytes: Long) {
         problem?.let { throw ModProblem(it) }

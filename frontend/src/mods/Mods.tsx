@@ -13,7 +13,7 @@ import { StateView } from "../ui/StateView";
 import { Switch } from "../ui/Switch";
 import { TextField } from "../ui/TextField";
 import { AddMod, planMod, ReviewPlan } from "./AddMod";
-import { LABELS, names } from "./words";
+import { LABELS, SOURCES, names } from "./words";
 
 const PACK = "denikson-BepInExPack_Valheim";
 
@@ -65,7 +65,7 @@ export function Mods({ server }: { server: ServerDetail }) {
   return (
     <section className="panel grid gap-4" aria-label="Mods">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="mr-auto">{all.length === 0 ? "" : `${on} on, ${all.length - on} off. `}Mods from Thunderstore, or your own zip files.</p>
+        <p className="mr-auto">{all.length === 0 ? "" : `${on} on, ${all.length - on} off. `}Mods from Thunderstore or Hexium, or your own zip files.</p>
         {mayManage && all.length > 0 && <Button busy={check.busy} onClick={() => void check.run()}>Check files</Button>}
         {mayManage && <Button look="primary" unavailable={isActive(server) ? "" : undefined} onClick={() => setAdding(true)}>Add a mod</Button>}
       </div>
@@ -97,7 +97,7 @@ export function Mods({ server }: { server: ServerDetail }) {
           </tbody>
         </table>
       )}
-      {pack && all.length === 0 && <StateView kind="empty" title="No mods yet">BepInEx is ready. Add a mod by its name or link on Thunderstore, or from a zip file.</StateView>}
+      {pack && all.length === 0 && <StateView kind="empty" title="No mods yet">BepInEx is ready. Add a mod by its link on Thunderstore or Hexium, or from a zip file.</StateView>}
       {untracked.length > 0 && (
         <div className="grid gap-1">
           <h3>Added by hand</h3>
@@ -106,7 +106,7 @@ export function Mods({ server }: { server: ServerDetail }) {
         </div>
       )}
       {newest.data?.problem && <p className="tone-muted">Newer versions could not be looked up. {newest.data.problem}</p>}
-      {all.length > 0 && <p className="hint">Who needs it comes from the labels its author chose on Thunderstore. Unknown means that the author didn't say.</p>}
+      {all.length > 0 && <p className="hint">Who needs it comes from the labels its author chose on Thunderstore or Hexium. Unknown means that the author didn't say.</p>}
       {adding && <AddMod serverId={id} onClose={() => setAdding(false)} onPlan={(next) => { setAdding(false); setPlan(next); }} />}
       {plan && <ReviewPlan serverId={id} plan={plan} onClose={() => setPlan(null)} />}
     </section>
@@ -130,7 +130,7 @@ function ModRow({ server, mod, mayManage, newest, onPlan }: { server: ServerDeta
       <td data-label="Mod">
         <span>
           <strong className="break-all">{mod.name}</strong>
-          <span className="hint block">{mod.author ? `By ${mod.author}` : "From a zip file"}</span>
+          <span className="hint block">{mod.author ? `By ${mod.author}, ${SOURCES[mod.source]}` : "From a zip file"}</span>
           {mod.enabled && mod.neededBy.length > 0 && <span className="hint block">{names(mod.neededBy)} {mod.neededBy.length === 1 ? "needs" : "need"} this</span>}
           {mod.problems.map((problem) => <span key={problem} className="hint tone-mead block">{problem}</span>)}
           {!!mod.changedFiles && <span className="hint tone-mead block">{mod.changedFiles} {mod.changedFiles === 1 ? "file is" : "files are"} not as installed.</span>}

@@ -7,7 +7,10 @@ export const LABELS: Record<ClientLabel, string> = {
   UNKNOWN: "Unknown",
 };
 
+export const SOURCES: Record<ModSource, string> = { THUNDERSTORE: "from Thunderstore", HEXIUM: "from Hexium", UPLOAD: "from a zip file" };
+
 type Step = ModPlan["steps"][number];
+type ModSource = NonNullable<Step["source"]>;
 
 /** What one step of a plan does, as a sentence. */
 export function stepText({ kind, name, version, from, neededBy }: Step): string {

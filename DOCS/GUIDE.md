@@ -102,7 +102,7 @@ The first time, add yourself as an admin of the game under *Players*.
 2. Create a server here whose *World* is exactly the name of the old world, and leave it stopped.
 3. Upload the world into `save/worlds_local`, under *Files* or over [SFTP](#6-sftp), which is easier for folders. Since Valheim 1.0 a world is a folder with its name: take the whole folder. Older worlds are two files, `.db` and `.fwl`.
 4. Copy the entries of the old admin, ban and permitted lists under *Players*.
-5. Install its mods under *Mods*, then upload their settings into `game/BepInEx/config`.
+5. Install its mods under *Mods* (paste a link from Thunderstore or Hexium, or choose a zip file), then upload their settings into `game/BepInEx/config`.
 6. Start it, join, and look around before you delete anything old.
 
 World rules such as presets stay as they are in the world, unless you turn on managing them under *Settings*. If the old server still exists in PufferPanel, its port is kept for it, so choose another one here.

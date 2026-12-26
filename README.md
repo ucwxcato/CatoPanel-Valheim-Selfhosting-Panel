@@ -33,6 +33,8 @@ Not included:
 - A form for name, world, password, port, crossplay, saves and backups, and for world presets, modifiers and keys.
 - Before anything is used you see what changes and the exact command. A running server keeps its old settings until you restart it from the panel.
 
+![The world rules of a server: a preset, and buttons for combat, death penalty, resources, raids and portals](assets/screenshots/panel2settings.png)
+
 ### Console and usage
 
 - Live log with search, colours and filters. It continues where it left off after a lost connection.
@@ -41,7 +43,7 @@ Not included:
 ### Mods
 
 - New servers get the newest BepInEx, or none if you prefer.
-- Installs mods from Thunderstore together with the mods they need: paste the address of the mod's page. Or upload your own zip file. You see every file before it is installed.
+- Installs mods from Thunderstore and Hexium together with the mods they need: paste the address of the mod's page. Or upload your own zip file. You see every file before it is installed.
 - Update, turn off or remove mods. A failed change is taken back, so the old version keeps working.
 - Run a server without mods for a while, without removing them.
 
@@ -180,7 +182,7 @@ npm --prefix frontend run build
 |---|---|
 | `contracts/` | The API description, and recorded logs and answers for tests |
 | `core/` | Rules without side effects: launch arguments, permissions, lists, mods |
-| `host/` | Linux: systemd, SteamCMD, files, SFTP, Thunderstore |
+| `host/` | Linux: systemd, SteamCMD, files, SFTP, Thunderstore and Hexium |
 | `daemon/` | The panel's server and database |
 | `ctl/` | The `catopanel` command |
 | `frontend/` | The web pages |

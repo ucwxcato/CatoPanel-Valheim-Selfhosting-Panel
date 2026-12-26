@@ -5,6 +5,7 @@ import dev.catopanel.core.launch.Runner
 import dev.catopanel.core.mods.ClientLabel
 import dev.catopanel.core.mods.HeldMod
 import dev.catopanel.core.mods.ModRef
+import dev.catopanel.core.mods.ModSite
 import dev.catopanel.core.mods.ModStep
 import dev.catopanel.core.mods.ModVersion
 import dev.catopanel.core.mods.OfferedMod
@@ -36,9 +37,11 @@ import dev.catopanel.host.mods.ModPlaces
 import dev.catopanel.host.mods.ModProblem
 import dev.catopanel.host.mods.Move
 import dev.catopanel.host.mods.NoSuchPackage
+import dev.catopanel.host.mods.OddVersion
 import dev.catopanel.host.mods.PackInstaller
 import dev.catopanel.host.mods.PackageVersion
 import dev.catopanel.host.mods.PlacedFile
+import dev.catopanel.host.mods.SiteOff
 import dev.catopanel.host.mods.Swap
 import dev.catopanel.host.mods.ZipArchive
 import dev.catopanel.host.mods.sha256
@@ -85,7 +88,7 @@ class ModView(
 @Serializable
 class StepView(
     val kind: StepKind, val key: String, val name: String, val author: String? = null, val version: String? = null, val from: String? = null, val neededBy: String? = null,
-    val label: ClientLabel, val files: List<String>, val skipped: List<String>, val bytes: Long,
+    val label: ClientLabel, val files: List<String>, val skipped: List<String>, val bytes: Long, val source: String? = null,
 )
 @Serializable class PlanView(val id: String, val hash: String, val expiresAt: Long, val steps: List<StepView>, val warnings: List<String>)
 
@@ -96,6 +99,8 @@ class ModRecord(
     /** Path to hash. Those of a mod start with `plugins/`, `patchers/` or `config/`; those of the pack are in `game`. */
     val files: Map<String, String>,
 ) {
+    /** Null for an uploaded file. */
+    val site get() = ModSite.entries.firstOrNull { it.name == source }
     fun held() = HeldMod(key, version?.let(ModVersion::parse), enabled, requires)
     fun inArea(area: String) = files.filterKeys { it.startsWith("$area/") }.mapKeys { it.key.removePrefix("$area/") }
 }
@@ -193,20 +198,27 @@ class ModService(
         monitor.reload(monitor.get(serverId))
     }
 
-    /** What Thunderstore has now, for every mod that came from there. */
+    /** What the sites have now, each asked only for the mods that came from it. For a file with a known author that is Thunderstore. */
     suspend fun newest(serverId: String): NewestView {
         val mods = db.query { loadMods(serverId) }.filter { it.namespace != null }
         return withContext(Dispatchers.IO) {
             val found = HashMap<String, String>()
-            for (mod in mods) try {
-                found[mod.key] = host.packages.newest(checkNotNull(mod.namespace), mod.name).version
-            } catch (_: NoSuchPackage) {
-                continue
-            } catch (e: ModProblem) {
+            val down = LinkedHashMap<ModSite, String>()
+            for (mod in mods) {
+                val site = mod.site ?: ModSite.THUNDERSTORE
                 // If it is down, asking for the others takes long and gives the same.
-                return@withContext NewestView(found, e.message)
+                if (site in down) continue
+                try {
+                    found[mod.key] = host.packages(site).newest(checkNotNull(mod.namespace), mod.name).version
+                } catch (_: NoSuchPackage) {
+                    continue
+                } catch (_: OddVersion) {
+                    continue
+                } catch (e: ModProblem) {
+                    down[site] = e.message.orEmpty()
+                }
             }
-            NewestView(found)
+            NewestView(found, down.values.joinToString(" ").ifEmpty { null })
         }
     }
 
@@ -216,13 +228,13 @@ class ModService(
         val key get() = step.ref.key
         fun view() = StepView(
             step.kind, key, step.ref.name, step.ref.namespace.ifEmpty { null }, step.ref.version?.toString(), step.from?.toString(), step.neededBy, label,
-            inspected?.layout?.targets?.values?.toList().orEmpty(), inspected?.layout?.skipped.orEmpty(), bytes,
+            inspected?.layout?.targets?.values?.toList().orEmpty(), inspected?.layout?.skipped.orEmpty(), bytes, source.ifEmpty { null },
         )
     }
 
     private class Plan(val id: String, val serverId: String, val userId: String, val folder: Path, val expiresAt: Long, val mods: String, val parts: List<Part>, val warnings: List<String>) {
         /** Of everything the person was shown and everything that will be unpacked. */
-        val hash = sha256Hex((listOf(id, serverId, mods) + parts.map { "${it.step} ${it.inspected?.sha256} ${it.inspected?.layout} ${it.label}" } + warnings).joinToString("\n"))
+        val hash = sha256Hex((listOf(id, serverId, mods) + parts.map { "${it.step} ${it.inspected?.sha256} ${it.inspected?.layout} ${it.label} ${it.source}" } + warnings).joinToString("\n"))
         fun view() = PlanView(id, hash, expiresAt, parts.map { it.view() }, warnings)
     }
 
@@ -232,12 +244,38 @@ class ModService(
     private val planning = Semaphore(2)
     private val tries = RateLimiter(10, 60_000, clock)
 
-    /** For a mod on Thunderstore, by its name or address. */
+    private class Held(records: List<ModRecord>) {
+        val mods = records.associate { it.key to it.held() }
+        val sites = records.mapNotNull { mod -> mod.site?.let { mod.key to it } }.toMap()
+    }
+
+    /**
+     * Asks one site after the other, but only if the one before says that it has no such mod. If a site is down, asking
+     * the next would quietly give a mod from somewhere else.
+     */
+    private fun find(ref: ModRef, sites: List<ModSite>): PackageVersion {
+        var none: NoSuchPackage? = null
+        var off: SiteOff? = null
+        for (site in sites) try {
+            val from = host.packages(site)
+            return if (ref.version == null) from.newest(ref.namespace, ref.name) else from.version(ref.namespace, ref.name, "${ref.version}")
+        } catch (e: NoSuchPackage) {
+            none = none ?: e
+        } catch (e: SiteOff) {
+            off = off ?: e
+        }
+        if (none != null && off == null && sites.size > 1) throw NoSuchPackage("Neither ${sites.joinToString(" nor ") { it.title }} has such a mod or version. Check the name, capital letters too.")
+        throw none ?: checkNotNull(off)
+    }
+
+    private fun startingWith(vararg first: ModSite?) = (first.filterNotNull() + ModSite.entries).distinct()
+
+    /** For a mod on Thunderstore or Hexium. An address says which. A name is looked for where the server's own copy came from, then on both. */
     suspend fun plan(actor: Actor, serverId: String, wanted: String): PlanView {
-        val ref = ModRef.parse(wanted) ?: throw invalid("package", "Write it as Author-ModName, or paste the address of its page on Thunderstore.")
+        val ref = ModRef.parse(wanted) ?: throw invalid("package", "Write it as Author-ModName, or paste the address of its page on Thunderstore or Hexium.")
         if (ref.key == PACK_KEY) throw invalid("package", "This is BepInEx itself. The panel installs and updates it for you.")
         return planned(actor, serverId) { folder, held ->
-            val version = if (ref.version == null) host.packages.newest(ref.namespace, ref.name) else host.packages.version(ref.namespace, ref.name, "${ref.version}")
+            val version = find(ref, ModSite.of(wanted)?.let(::listOf) ?: startingWith(held.sites[ref.key]))
             parts(folder, OfferedMod(ref.copy(version = ModVersion.parse(version.version)), version.requires), version, null, null, held)
         }
     }
@@ -263,13 +301,14 @@ class ModService(
         val manifest = inspected.manifest
         // Browsers add " (1)" to a second download of the same file.
         val stem = fileName.substringAfterLast('/').substringAfterLast('\\').removeSuffix(".zip").replace(Regex(""" ?\(\d+\)$"""), "")
-        val named = ModRef.parse(stem)
+        // In `my-first-mod.zip` the hyphens are only spaces, unless the archive says that it is called `mod`.
+        val named = ModRef.parse(stem)?.takeIf { ModRef.isName(it.namespace) || it.name == manifest?.name }
         val name = manifest?.name ?: named?.name ?: stem.replace(Regex("[^A-Za-z0-9_]+"), "_").trim('_').take(60).ifEmpty { throw invalid("file", "Give the file a name with letters or digits.") }
         val ref = ModRef(named?.namespace?.takeIf { named.name == name }.orEmpty(), name, manifest?.version)
         parts(folder, OfferedMod(ref, manifest?.requires.orEmpty()), null, archive, inspected, held)
     }
 
-    private suspend fun planned(actor: Actor, serverId: String, build: suspend (Path, Map<String, HeldMod>) -> Pair<List<Part>, List<String>>): PlanView = planning.withPermit {
+    private suspend fun planned(actor: Actor, serverId: String, build: suspend (Path, Held) -> Pair<List<Part>, List<String>>): PlanView = planning.withPermit {
         tries.hit(actor.userId)?.let { throw tooMany(it) }
         withContext(Dispatchers.IO) {
             // One per person and server. The one before it is not coming back.
@@ -278,7 +317,7 @@ class ModService(
             val folder = Files.createDirectory(host.paths.staging.resolve("plan-${UUID.randomUUID()}"))
             var kept = false
             try {
-                val (held, before) = db.query { loadMods(serverId).associate { it.key to it.held() } to modFingerprint(serverId) }
+                val (held, before) = db.query { Held(loadMods(serverId)) to modFingerprint(serverId) }
                 val (parts, warnings) = onDisk { build(folder, held) }
                 val more = warnings + crossplayWarning(serverId, parts)
                 val plan = Plan(UUID.randomUUID().toString(), serverId, actor.userId, folder, clock.now() + PLAN_MS, before, parts, more)
@@ -291,13 +330,13 @@ class ModService(
         }
     }
 
-    private fun parts(folder: Path, wanted: OfferedMod, version: PackageVersion?, upload: Path?, inspectedUpload: ModArchive?, held: Map<String, HeldMod>): Pair<List<Part>, List<String>> {
+    private fun parts(folder: Path, wanted: OfferedMod, version: PackageVersion?, upload: Path?, inspectedUpload: ModArchive?, held: Held): Pair<List<Part>, List<String>> {
         if (wanted.ref.key == PACK_KEY) throw ModProblem("This is BepInEx itself. The panel installs and updates it for you.")
         val versions = HashMap<String, PackageVersion>()
         if (version != null) versions["${wanted.ref}"] = version
-        val resolved = resolveMods(wanted, held) { ref ->
+        val resolved = resolveMods(wanted, held.mods) { ref ->
             try {
-                val found = host.packages.version(ref.namespace, ref.name, "${ref.version}")
+                val found = find(ref, startingWith(held.sites[ref.key], version?.site))
                 versions["$ref"] = found
                 OfferedMod(ref, found.requires)
             } catch (_: NoSuchPackage) {
@@ -311,7 +350,7 @@ class ModService(
             if (step.kind == StepKind.ENABLE) return@mapIndexed Part(step, null, "", null, null, ClientLabel.UNKNOWN, emptyList(), 0)
             val found = versions["${step.ref}"]
             val archive = upload.takeIf { step.ref == wanted.ref } ?: folder.resolve("$index.zip").also {
-                host.packages.download(checkNotNull(found), it, minOf(left, MAX_UPLOAD))
+                host.packages(checkNotNull(found).site).download(found, it, minOf(left, MAX_UPLOAD))
             }
             left -= Files.size(archive)
             if (left <= 0) throw ModProblem("This mod and what it needs are too large together.")
@@ -319,12 +358,18 @@ class ModService(
             val inspected = inspectedUpload.takeIf { step.ref == wanted.ref } ?: ModArchive.inspect(archive)
             val requires = found?.requires ?: inspected.manifest?.requires.orEmpty()
             if (inspected.layout.targets.isEmpty() && requires.isEmpty()) throw ModProblem("${step.ref.name} has no files that a server could use.")
-            if (found?.deprecated == true) warnings += "${step.ref.name} is marked as deprecated on Thunderstore, so its author no longer looks after it."
-            if (found?.forValheim == false) warnings += "${step.ref.name} is not listed for Valheim on Thunderstore. It may be made for another game."
+            if (found?.deprecated == true) warnings += "${step.ref.name} is marked as deprecated on ${found.site.title}, so its author no longer looks after it."
+            if (found?.forValheim == false) warnings += "${step.ref.name} is not listed for Valheim on ${found.site.title}. It may be made for another game."
+            val before = held.sites[step.ref.key]
+            if (found != null && before != null && before != found.site) {
+                warnings += "The ${step.ref.name} on this server came from ${before.title}. This replaces it with the one from ${found.site.title}. Check that both are by the same author."
+            } else if (found != null && before == null && version != null && version.site != found.site) {
+                warnings += "${step.ref.name} comes from ${found.site.title}, because ${version.site.title} does not have the version that is needed."
+            }
             if (found == null && inspected.manifest?.version == null) warnings += "This file does not say which version it is or what it needs. The panel cannot check that for you."
             val label = ClientLabel.of(found?.categories.orEmpty())
             if (label == ClientLabel.CLIENT) warnings += "${step.ref.name} is meant for the players' own games. The server does not need it."
-            Part(step, found, if (found == null) "UPLOAD" else "THUNDERSTORE", archive, inspected, label, requires, Files.size(archive))
+            Part(step, found, found?.site?.name ?: "UPLOAD", archive, inspected, label, requires, Files.size(archive))
         }
         return parts to warnings
     }

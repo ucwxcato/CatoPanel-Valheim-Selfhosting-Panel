@@ -8,7 +8,7 @@ import { Dialog } from "../ui/Dialog";
 import { Notice } from "../ui/Notice";
 import { Switch } from "../ui/Switch";
 import { TextField } from "../ui/TextField";
-import { LABELS, stepText } from "./words";
+import { LABELS, SOURCES, stepText } from "./words";
 
 export const planMod = (serverId: string, name: string) =>
   unwrap(api.POST("/servers/{serverId}/mods/plan", { params: { path: { serverId }, header: csrf }, body: { package: name } }));
@@ -47,7 +47,7 @@ export function AddMod({ serverId, onPlan, onClose }: { serverId: string; onPlan
         ) : (
           <>
             <form id="add-mod" onSubmit={check.submit}>
-              <TextField label="Thunderstore link or name" placeholder="Author-ModName" autoComplete="off" spellCheck={false} required value={typed} onChange={(event) => setTyped(event.target.value)} error={check.fieldErrors["package"]} />
+              <TextField label="Link or name" placeholder="Author-ModName" hint="A link from Thunderstore or Hexium, or Author-ModName." autoComplete="off" spellCheck={false} required value={typed} onChange={(event) => setTyped(event.target.value)} error={check.fieldErrors["package"]} />
             </form>
             <div className="flex flex-wrap items-center gap-3">
               <span className="tone-muted">Or use a file from your computer.</span>
@@ -108,7 +108,7 @@ export function ReviewPlan({ serverId, plan, onClose }: { serverId: string; plan
               <strong>{stepText(step)}</strong>
               {step.kind !== "ENABLE" && (
                 <>
-                  <p className="tone-muted">{[step.author && `By ${step.author}`, sizeText(step.bytes), `who needs it: ${LABELS[step.label].toLowerCase()}`].filter(Boolean).join(", ")}</p>
+                  <p className="tone-muted">{[step.author && `By ${step.author}`, step.source && SOURCES[step.source], sizeText(step.bytes), `who needs it: ${LABELS[step.label].toLowerCase()}`].filter(Boolean).join(", ")}</p>
                   <details>
                     <summary>{step.files.length} {step.files.length === 1 ? "file" : "files"}{step.skipped.length > 0 && `, ${step.skipped.length} not installed`}</summary>
                     <FileList title="Installed" files={step.files} />

@@ -4,6 +4,7 @@ import dev.catopanel.core.access.Scope
 import dev.catopanel.core.launch.Runner
 import dev.catopanel.core.launch.Secret
 import dev.catopanel.core.launch.ServerSettings
+import dev.catopanel.core.mods.ModSite
 import dev.catopanel.daemon.db.AuditEvents
 import dev.catopanel.daemon.db.PanelDatabase
 import dev.catopanel.daemon.db.ServerPorts
@@ -66,6 +67,7 @@ class TestPanel(dir: Path, private val realTime: Boolean = false, private val pa
     val paths = HostPaths(dir.resolve("srv"), dir.resolve("log")).also { for (folder in listOf("servers", "launch", "staging")) it.root.resolve(folder).createDirectories() }
     val systemd = FakeSupervisor(paths) { if (realTime) System.currentTimeMillis() else now }
     val packages = FakePackages()
+    val hexium = FakePackages(ModSite.HEXIUM)
     @Volatile var busyPort = 0
     @Volatile var freeDisk: Long? = null
     @Volatile var reservedPorts = emptySet<Int>()
@@ -73,7 +75,7 @@ class TestPanel(dir: Path, private val realTime: Boolean = false, private val pa
 
     private fun host() = HostSystem(
         paths, systemd, object : Resources by systemd { override fun host() = systemd.host().let { it.copy(diskFree = freeDisk ?: it.diskFree) } },
-        packages, { files(PlainFiles(paths.servers, it)) }, { it == busyPort }, { bootId }, reservedPorts = { reservedPorts },
+        packages, { files(PlainFiles(paths.servers, it)) }, { it == busyPort }, { bootId }, reservedPorts = { reservedPorts }, hexium = hexium,
     )
     private fun newServices() = Services(db, key, host(), hasher, clock, pace, sftp)
     var services = newServices()

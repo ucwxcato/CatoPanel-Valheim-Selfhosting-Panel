@@ -12,11 +12,23 @@ test("installs BepInEx and a mod, updates it, turns it off and removes it", asyn
 
   const dialog = page.getByRole("dialog");
   await page.getByRole("button", { name: "Add a mod" }).click();
-  await dialog.getByLabel("Thunderstore link or name").fill("boats");
+  await dialog.getByLabel("Link or name").fill("boats");
   await dialog.getByRole("button", { name: "Check mod" }).click();
   await expect(dialog.getByText("Write it as Author-ModName")).toBeVisible();
-  await dialog.getByLabel("Thunderstore link or name").fill("Example-Better_Boats-1.1.0");
-  await dialog.getByLabel("Thunderstore link or name").press("Enter");
+  await dialog.getByLabel("Link or name").fill("Example-Better_Boats-1.1.0");
+  await dialog.getByLabel("Link or name").press("Enter");
+
+  // A link from the other site works too, and says where the mod is from.
+  await expect(dialog.getByText("By Example, from Thunderstore").first()).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Add a mod" }).click();
+  await dialog.getByLabel("Link or name").fill("https://valheim.hexium.gg/mods/North-Wind/Sails");
+  await dialog.getByRole("button", { name: "Check mod" }).click();
+  await expect(dialog.getByText("By North-Wind, from Hexium")).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Add a mod" }).click();
+  await dialog.getByLabel("Link or name").fill("Example-Better_Boats-1.1.0");
+  await dialog.getByLabel("Link or name").press("Enter");
 
   // Everything is on the table before anything is installed.
   await expect(dialog.getByRole("heading", { name: "Add Better_Boats?" })).toBeVisible();

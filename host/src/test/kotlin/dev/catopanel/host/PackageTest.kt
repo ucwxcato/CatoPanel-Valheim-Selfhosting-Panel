@@ -3,7 +3,12 @@ package dev.catopanel.host
 import com.sun.net.httpserver.HttpServer
 import dev.catopanel.core.launch.BepInExState
 import dev.catopanel.core.mods.ArchiveLimits
+import dev.catopanel.core.mods.ModRef
+import dev.catopanel.core.mods.ModSite
+import dev.catopanel.core.mods.ModVersion
+import dev.catopanel.host.mods.Hexium
 import dev.catopanel.host.mods.ModProblem
+import dev.catopanel.host.mods.OddVersion
 import dev.catopanel.host.fs.ServerFiles
 import dev.catopanel.host.mods.ModPlaces
 import dev.catopanel.host.mods.Move
@@ -126,6 +131,33 @@ class PackageTest {
         assertEquals(2, asked.size)
     }
 
+    /** Recorded from hexium.gg on 2026-12-26. */
+    @Test
+    fun `reads what Hexium really answers`() {
+        fun recorded(name: String) = Path.of(System.getProperty("catopanel.fixtures"), "hexium", name).readText().filter { it.code < 128 }
+        answer("/api/experimental/package/ValheimModding/Jotunn/", recorded("package.json"))
+        answer("/api/experimental/package/ValheimModding/Jotunn/2.29.2/", recorded("version.json"))
+        val site = Hexium(base, setOf(base))
+        val newest = site.newest("ValheimModding", "Jotunn")
+        assertEquals(PackageVersion(
+            "ValheimModding", "Jotunn", "2.30.3", "https://cdn.hexium.gg/upload/140/2.30.3.zip", listOf(ModRef("denikson", "BepInExPack_Valheim", ModVersion(5, 4, 2360))),
+            listOf("Open Source", "Valheim 1.0", "Client (& Server)"), site = ModSite.HEXIUM,
+        ), newest)
+        assertEquals("https://cdn.hexium.gg/upload/140/2.29.2.zip", site.version("ValheimModding", "Jotunn", "2.29.2").downloadUrl)
+        for (url in listOf("https://thunderstore.io/x", "https://evil.hexium.gg/x", "http://cdn.hexium.gg/x")) {
+            assertTrue("Hexium sent the panel to an address it does not trust" in problem { Hexium().download(PackageVersion("a", "b", "1.0.0", url), dir.resolve("x"), 1) }, url)
+        }
+    }
+
+    @Test
+    fun `says so when a version is one it cannot compare`() {
+        answer("/api/experimental/package/a/b/", """{"latest":{"namespace":"a","name":"b","version_number":"0.1.0-beta.2","download_url":"x"}}""")
+        answer("/api/experimental/package/a/c/", """{"latest":{"namespace":"a","name":"c","version_number":"1.0.0","download_url":"x","dependencies":["a-b-0.1.0-beta.2"]}}""")
+        val site = Hexium(base, setOf(base))
+        assertTrue(assertThrows(OddVersion::class.java) { site.newest("a", "b") }.message!!.startsWith("b 0.1.0-beta.2 has a version number"))
+        assertTrue(assertThrows(OddVersion::class.java) { site.newest("a", "c") }.message!!.startsWith("c needs a-b-0.1.0-beta.2, which has"))
+    }
+
     private fun zip(vararg entries: Pair<ZipArchiveEntry, ByteArray>) = dir.resolve("test.zip").also { FakePackages.zip(it, entries.toList()) }
     private fun entry(name: String, mode: Int = 0) = ZipArchiveEntry(name).apply { if (mode != 0) unixMode = mode }
 
@@ -246,6 +278,19 @@ class PackageTest {
         assertEquals("2.20.0", "${archive.manifest!!.version}")
         assertTrue("plugins/Jotunn.dll" in archive.layout.targets.values)
         assertTrue("no such mod" in problem { store.newest("ValheimModding", "NothingLikeThis") })
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "CATO_LIVE_TESTS", matches = "1")
+    fun `HexiumLive finds a real mod and an older version, also by an author with a hyphen`() {
+        val site = Hexium()
+        assertTrue(site.newest("ValheimModding", "Jotunn").forValheim)
+        site.download(site.version("ValheimModding", "Jotunn", "2.29.2"), dir.resolve("mod.zip"), 50_000_000)
+        val archive = ModArchive.inspect(dir.resolve("mod.zip"))
+        assertEquals("2.29.2", "${archive.manifest!!.version}")
+        assertTrue(archive.layout.targets.values.any { it.endsWith("Jotunn.dll") })
+        assertEquals("JC-Modding", site.newest("JC-Modding", "AreaHarvester").namespace)
+        assertTrue("Hexium has no such mod" in problem { site.newest("ValheimModding", "NothingLikeThis") })
     }
 
     @Test

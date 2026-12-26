@@ -1,12 +1,14 @@
 package dev.catopanel.daemon.servers
 
+import dev.catopanel.core.mods.ModSite
 import dev.catopanel.daemon.PanelConfig
 import dev.catopanel.host.HostPaths
 import dev.catopanel.host.fs.SafeRoot
 import dev.catopanel.host.fs.ServerFiles
-import dev.catopanel.host.mods.ModProblem
+import dev.catopanel.host.mods.Hexium
 import dev.catopanel.host.mods.PackageSource
 import dev.catopanel.host.mods.PackageVersion
+import dev.catopanel.host.mods.SiteOff
 import dev.catopanel.host.mods.Thunderstore
 import dev.catopanel.host.stats.LinuxResources
 import dev.catopanel.host.stats.Resources
@@ -23,6 +25,7 @@ class HostSystem(
     val paths: HostPaths,
     val supervisor: Supervisor,
     val resources: Resources,
+    /** Thunderstore. BepInEx itself always comes from here. */
     val packages: PackageSource,
     val files: (serverId: String) -> ServerFiles,
     val portBusy: (Int) -> Boolean = ::udpPortBusy,
@@ -30,22 +33,26 @@ class HostSystem(
     val minFreeDiskBytes: Long = 5_000_000_000,
     val logRotations: Int = 5,
     val reservedPorts: () -> Set<Int> = { emptySet() },
+    private val hexium: PackageSource = TurnedOff(ModSite.HEXIUM),
 ) {
+    fun packages(site: ModSite) = when (site) { ModSite.THUNDERSTORE -> packages; ModSite.HEXIUM -> hexium }
+
     companion object {
         fun linux(config: PanelConfig): HostSystem {
             val paths = HostPaths(Path.of(config.paths.root), Path.of(config.paths.logs))
             return HostSystem(
-                paths, SystemdSupervisor(), LinuxResources(paths.root), if (config.thunderstore.enabled) Thunderstore() else TurnedOff,
+                paths, SystemdSupervisor(), LinuxResources(paths.root), if (config.thunderstore.enabled) Thunderstore() else TurnedOff(ModSite.THUNDERSTORE),
                 { SafeRoot(paths.servers, it, paths.staging) },
                 minFreeDiskBytes = config.limits.minFreeDiskGb * 1_000_000_000L, logRotations = config.retention.consoleRotations,
                 reservedPorts = { readReservedPorts(Path.of(config.paths.reservedPorts)) },
+                hexium = if (config.hexium.enabled) Hexium() else TurnedOff(ModSite.HEXIUM),
             )
         }
     }
 }
 
-private object TurnedOff : PackageSource {
-    private fun off(): Nothing = throw ModProblem("Thunderstore is turned off in this panel's configuration.")
+private class TurnedOff(private val site: ModSite) : PackageSource {
+    private fun off(): Nothing = throw SiteOff(site)
     override fun newest(namespace: String, name: String): PackageVersion = off()
     override fun version(namespace: String, name: String, version: String): PackageVersion = off()
     override fun download(version: PackageVersion, target: Path, maxBytes: Long) = off()
