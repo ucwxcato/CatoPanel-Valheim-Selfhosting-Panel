@@ -6,6 +6,7 @@ import dev.catopanel.daemon.db.PanelDatabase
 import dev.catopanel.daemon.security.Clock
 import dev.catopanel.daemon.service.Actor
 import dev.catopanel.daemon.service.conflict
+import dev.catopanel.host.mods.Move
 import kotlinx.serialization.Serializable
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
@@ -18,7 +19,7 @@ import org.jetbrains.exposed.v1.jdbc.update
 import java.util.UUID
 
 enum class OperationKind(val doing: String) {
-    INSTALL("installing"), START("starting"), STOP("stopping"), RESTART("restarting"), KILL("being killed"), DELETE("being deleted"),
+    INSTALL("installing"), START("starting"), STOP("stopping"), RESTART("restarting"), KILL("being killed"), DELETE("being deleted"), MODS("changing its mods"),
 }
 
 /** NEEDS_ATTENTION: what was asked for is only partly done, and the user has to choose how to go on. */
@@ -37,6 +38,8 @@ data class OperationDetail(
     val logOffset: Long? = null,
     /** The install state to go back to if nothing was touched. */
     val before: String? = null,
+    /** Renames of mod files that were about to be made, to take them back if they were not finished. */
+    val moves: List<Move> = emptyList(),
     val message: String? = null,
 )
 
@@ -93,14 +96,16 @@ class OperationStore(private val db: PanelDatabase, private val clock: Clock) {
 
     suspend fun unfinished(): List<Operation> = db.query { Operations.selectAll().where { Operations.finishedAt.isNull() }.map(Operation::of) }
 
-    suspend fun save(operation: Operation) = db.query {
+    suspend fun save(operation: Operation) = db.query { write(operation) }
+
+    /** Call inside a transaction. */
+    fun write(operation: Operation) {
         Operations.update({ Operations.id eq operation.id }) {
             it[state] = operation.state.name
             it[phase] = operation.phase?.name
             it[detailJson] = PanelJson.encodeToString(operation.detail)
             it[finishedAt] = operation.finishedAt
         }
-        Unit
     }
 
     private companion object { const val DAY = 86_400_000L }

@@ -9,6 +9,7 @@ import dev.catopanel.daemon.http.fileRoutes
 import dev.catopanel.daemon.http.healthRoutes
 import dev.catopanel.daemon.http.installProblems
 import dev.catopanel.daemon.http.installSecurityHeaders
+import dev.catopanel.daemon.http.modRoutes
 import dev.catopanel.daemon.http.serverRoutes
 import dev.catopanel.daemon.http.settingsRoutes
 import dev.catopanel.daemon.http.sftpRoutes
@@ -20,6 +21,7 @@ import dev.catopanel.daemon.security.RateLimiter
 import dev.catopanel.daemon.servers.FileService
 import dev.catopanel.daemon.servers.HostSystem
 import dev.catopanel.daemon.servers.Lifecycle
+import dev.catopanel.daemon.servers.ModService
 import dev.catopanel.daemon.servers.Monitor
 import dev.catopanel.daemon.servers.Pace
 import dev.catopanel.daemon.servers.PlayerListService
@@ -47,6 +49,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -73,6 +76,7 @@ class Services(
     val settings = SettingsService(database, key, clock, host, monitor)
     val files = FileService(database, clock, host, monitor)
     val lists = PlayerListService(database, files)
+    val mods = ModService(database, clock, host, monitor, scope)
     val streams = Streams()
     val sftp = SftpService(database, clock, files, sftpConfig)
 
@@ -81,6 +85,12 @@ class Services(
         monitor.start(scope)
         scope.launch { lifecycle.resume() }
         scope.launch { sftp.start() }
+        scope.launch {
+            while (true) {
+                delay(60_000)
+                mods.dropExpired()
+            }
+        }
     }
 
     /** Waits until no work touches the database any more. */
@@ -114,6 +124,7 @@ fun Application.panel(config: PanelConfig, database: PanelDatabase, services: Se
             settingsRoutes(api, services.settings)
             fileRoutes(api, services.files, services.lists)
             sftpRoutes(api, services.sftp)
+            modRoutes(api, services.mods)
         }
         webApp(Path.of(config.web.root))
     }

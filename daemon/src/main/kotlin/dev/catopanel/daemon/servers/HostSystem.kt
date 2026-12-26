@@ -44,6 +44,7 @@ class HostSystem(
 private object TurnedOff : PackageSource {
     private fun off(): Nothing = throw ModProblem("Thunderstore is turned off in this panel's configuration.")
     override fun newest(namespace: String, name: String): PackageVersion = off()
+    override fun version(namespace: String, name: String, version: String): PackageVersion = off()
     override fun download(version: PackageVersion, target: Path, maxBytes: Long) = off()
 }
 

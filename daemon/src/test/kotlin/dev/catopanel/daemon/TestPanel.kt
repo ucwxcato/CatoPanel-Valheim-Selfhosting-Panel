@@ -20,6 +20,7 @@ import dev.catopanel.daemon.servers.saveSettings
 import dev.catopanel.daemon.service.AccessService
 import dev.catopanel.daemon.service.InviteService
 import dev.catopanel.host.HostPaths
+import dev.catopanel.host.fs.ServerFiles
 import dev.catopanel.host.stats.Resources
 import dev.catopanel.testkit.FakePackages
 import dev.catopanel.testkit.FakeSupervisor
@@ -55,7 +56,7 @@ const val ORIGIN = "http://localhost"
 const val PASSWORD = "seven quiet ravens"
 
 /** A whole panel on a new SQLite database, with a clock the test moves and cheap password hashing. */
-class TestPanel(dir: Path, private val realTime: Boolean = false, private val pace: Pace = if (realTime) Pace() else QUICK, private val sftp: SftpConfig = SftpConfig()) : AutoCloseable {
+class TestPanel(dir: Path, private val realTime: Boolean = false, private val pace: Pace = if (realTime) Pace() else QUICK, private val sftp: SftpConfig = SftpConfig(), private val files: (ServerFiles) -> ServerFiles = { it }) : AutoCloseable {
     var now = if (realTime) System.currentTimeMillis() else 1_800_000_000_000L
     val slept = mutableListOf<Long>()
     val db = PanelDatabase.open(DatabaseConfig("jdbc:sqlite:${dir.resolve("api.db")}"))
@@ -71,7 +72,7 @@ class TestPanel(dir: Path, private val realTime: Boolean = false, private val pa
 
     private fun host() = HostSystem(
         paths, systemd, object : Resources by systemd { override fun host() = systemd.host().let { it.copy(diskFree = freeDisk ?: it.diskFree) } },
-        packages, { PlainFiles(paths.servers, it) }, { it == busyPort }, { bootId },
+        packages, { files(PlainFiles(paths.servers, it)) }, { it == busyPort }, { bootId },
     )
     private fun newServices() = Services(db, key, host(), hasher, clock, pace, sftp)
     var services = newServices()

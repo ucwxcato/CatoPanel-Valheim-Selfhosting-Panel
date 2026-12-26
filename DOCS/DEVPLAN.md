@@ -1,6 +1,6 @@
 # CatoPanel: Development Plan
 
-> **Status:** M0 is done: results are in [evidence/m0/RESULTS.md](evidence/m0/RESULTS.md). M1 to M6b are built; whether CI passes on GitHub has not been checked. Mods and the installer are still to come.
+> **Status:** M0 is done: results are in [evidence/m0/RESULTS.md](evidence/m0/RESULTS.md). M1 to M7 are built; whether CI passes on GitHub has not been checked. Hardening and the installer are still to come.
 >
 > **Purpose:** Let an owner and their invited sub-admins run modded or vanilla Valheim dedicated servers on one Linux host, without hand-editing launch commands.
 >
@@ -725,14 +725,21 @@ The Files tab shows:
 | Thunderstore | Accept `Namespace-Name`, `Namespace-Name-1.2.3` or a package URL. Read `/api/experimental/package/{ns}/{name}/[{version}/]`, then download |
 | Zip upload | Same pipeline. `manifest.json` optional; without one, mark as **Unmanaged** with unknown dependencies |
 
-Both the BepInEx pack and Jotunn were fetched from this endpoint on 2026-12-24. It is labelled experimental, so isolate it behind `PackageSource`, cache responses for 10 minutes, and keep zip upload working when it is down. Allow HTTPS only, and only to `thunderstore.io` and `ccdn.thunderstore.io`, re-checked on every redirect.
+Without a manifest, the file name is the mod's name. A name like `Author-Mod-1.2.3.zip`, as Thunderstore downloads have, also tells the author. The BepInEx pack is refused both ways.
+
+Categories and the deprecated mark are only in the answer about the package, not in the one about a version. A mod that is deprecated or not listed for Valheim gives a warning. Both the BepInEx pack and Jotunn were fetched from this endpoint on 2026-12-24. It is labelled experimental, so isolate it behind `PackageSource`, cache responses for 10 minutes, and keep zip upload working when it is down. Allow HTTPS only, and only to `thunderstore.io` and `ccdn.thunderstore.io`, re-checked on every redirect.
 
 ### Archive pipeline
 
 ```text
 quarantine -> inspect all entries -> build plan -> user confirms plan hash
-           -> extract to staging -> re-verify hashes -> move into place -> record
+           -> re-verify archive hash -> extract to staging -> move into place -> record
 ```
+
+**A change is a list of renames.** New files first go to `mods-disabled/.work`, where the game does not look. The panel then saves the full list of renames in the operation, makes them, and writes the records in the same transaction that ends the operation. A rename happens or does not and never replaces anything, so after a failure or a crash the disk itself shows which ones to take back. The BepInEx pack uses the same steps.
+
+The plan is kept in memory and staging for 15 minutes and belongs to the person who made it. It is refused if the server's mods changed meanwhile.
+
 
 - Reject absolute paths, `..`, drive letters, symlinks and special entries, duplicate paths and case-insensitive collisions. Normalise `\` before checking.
 - Read Unix attributes with a library that exposes them, such as Apache Commons Compress. `java.util.zip` does not expose symlink modes.
@@ -747,21 +754,24 @@ quarantine -> inspect all entries -> build plan -> user confirms plan hash
 | Pack's `BepInExPack_Valheim/**` | `game/` |
 | `plugins/**`, or loose DLLs | `BepInEx/plugins/<Namespace-Name>/` |
 | `patchers/**` | `BepInEx/patchers/<Namespace-Name>/` |
+| Those three folder names at any depth, such as `BetterArchery/plugins/` | As above, with the part before them dropped. Real mods are packed like this |
 | `config/**` | `BepInEx/config/`, only if the target is absent; otherwise keep the existing file |
-| Leading `BepInEx/` | Strip, then apply the rows above |
+| Other loose files, such as translations | Beside the mod's DLL, which reads them from there. One folder around everything is dropped |
 | `manifest.json`, README, icon, changelog | Metadata only |
-| Anything else | Listed in the plan as "not installed" |
+| `BepInEx/core/**`, `core/**`, or a second file for the same place | Listed in the plan as "not installed" |
 
 ### Behaviour
 
 - **Dependencies:** resolve transitively and choose the highest required version. Report missing, disabled, older-than-required and cyclic dependencies. Installing dependencies is on by default but always visible in the plan.
 - **The BepInEx pack** is a dependency of most mods but is managed separately. It never installs as a plugin.
 - **New servers** get the newest pack right after SteamCMD finishes, unless Vanilla was chosen. If Thunderstore is down or the pack is unrecognised, the game install is kept, the reason is shown, and the owner can retry or start without mods. It never silently falls back to Vanilla.
-- **Disable:** rename the mod directory to `mods-disabled/`. Same filesystem, so it is atomic. Warn when enabled mods depend on it.
-- **Remove:** delete only files recorded for that mod. Keep modified and config files unless the user ticks *Also remove config*.
-- **Update:** move the old version aside, install the new one, restore the old one on any failure.
+- **Disable:** rename the mod's folders to `mods-disabled/<Namespace-Name>/`. An update of a mod that is off leaves it off. Warn when enabled mods depend on it.
+- **Remove:** delete the files recorded for that mod. Config files stay unless the user ticks *Also remove config*, which covers only those that came in the archive: nothing tells which of the others a mod made. Changed or added files in the mod's own folder are moved to `mods-disabled/kept.files/`. Left in place, a changed DLL would still be loaded.
+- **Update:** as a removal that keeps config, and an install, in one change. If any step fails, the old version is as it was.
+- **Removing the BepInEx pack** also requires that the server is set to run without mods. Mods and settings stay.
+- **Newer versions** are looked up when the Mods tab opens. Nothing is updated without a click.
 - **While running:** ordinary mod changes are allowed and set *Restart required*. Installing, updating or removing the BepInEx pack requires a stopped server.
-- **Reconcile:** on demand and before start, compare disk with records. Show manual additions as **Untracked**; never delete them.
+- **Reconcile:** opening the tab and every start compare folders with the records. A mod that was moved by hand between on and off is recorded that way; one whose files are gone says so. Additions by hand are shown and never deleted. *Check files* also compares every hash.
 
 ### Client indicator
 
@@ -868,7 +878,7 @@ Portable types only: text IDs, `BIGINT` epoch milliseconds, JSON as text. SQLite
 | `server_ports` | `port PK, server_id` | One row for each of `port` and `port + 1` |
 | `settings_revisions` | `server_id, revision, schema_version, settings_json, password_enc, author_id, created_at` | PK `(server_id, revision)`; immutable |
 | `launch_snapshots` | `id, server_id, revision, launch_hmac, redacted_json, mod_fingerprint, config_fingerprint, started_at` |  `config_fingerprint` is a random mark that the panel renews when it changes configs, plugins or patchers. Not made from the files, because mods rewrite their configs while running |
-| `mods` | `id, server_id, package_key, namespace?, name, version?, source, archive_sha256, state, client_label, label_override?, installed_by, installed_at` | Unique `(server_id, package_key)` |
+| `mods` | `id, server_id, package_key, namespace?, name, version?, source, archive_sha256, state, client_label, label_override?, label_note, installed_by, installed_at` | Unique `(server_id, package_key)` |
 | `mod_files` | `mod_id, path, sha256, size, kind` | PK `(mod_id, path)` |
 | `mod_dependencies` | `mod_id, package_key, min_version` | PK `(mod_id, package_key)` |
 | `file_versions` | `id, server_id, path, sha256, content, author_id?, created_at` | Index `(server_id, path, created_at)` |
@@ -943,9 +953,12 @@ Base path `/api/v1`. JSON only, except uploads. Errors use `application/problem+
 | `GET /servers/{id}/files/versions?path=`, `GET /servers/{id}/files/versions/{versionId}` | `server.files.view` | Edit history |
 | `GET, PUT /servers/{id}/configs?path=` | `server.files.*` | Parsed sections and entries |
 | `GET /servers/{id}/mods` | `server.mods.view` | |
-| `POST /servers/{id}/mods/plan` | `server.mods.manage` | Package ref or upload; returns plan and hash |
+| `GET /servers/{id}/mods/newest` | `server.mods.view` | Newest versions on Thunderstore |
+| `POST /servers/{id}/mods/plan`, `/mods/plan/upload` | `server.mods.manage` | Package ref, or a zip file as the body; returns plan and hash |
+| `DELETE /servers/{id}/mods/plan/{planId}` | `server.mods.manage` | Drop what was downloaded |
 | `POST /servers/{id}/mods/install` | `server.mods.manage` | Plan ID and hash; plans expire after 15 min |
-| `PATCH, DELETE /servers/{id}/mods/{mid}` | `server.mods.manage` | Enable, disable, label, remove |
+| `PUT /servers/{id}/mods/{mid}/enabled`, `/label` | `server.mods.manage` | |
+| `DELETE /servers/{id}/mods/{mid}` | `server.mods.manage` | Also the BepInEx pack |
 | `POST /servers/{id}/mods/reconcile` | `server.mods.manage` | |
 | `GET /servers/{id}/members` | `server.users.view` | |
 | `PUT, DELETE /servers/{id}/members/{uid}` | `server.users.manage` | Section 9 rules. Needs `If-Match` with the version last seen, as does `/users/{uid}/grants` |
@@ -1168,7 +1181,7 @@ panel.example.com {
 | Access removed with an SFTP session open | Session closed within 5 s; next operation refused | I |
 | SFTP password guessing | Limited per IP and audited; no account lockout | I |
 | World files changed while the server runs | Refused, saying the server must be stopped | I |
-| Crash halfway through a mod install | Operation journal finishes or rolls back | I |
+| Crash halfway through a mod install | The next panel takes the half change back. Tested at every single rename | I |
 | Thunderstore down or malformed | Clear error; installed mods and zip upload unaffected | I |
 | Thunderstore down while a server is created | Game install kept; retry or start without mods offered | I |
 | Sub-admin grants themselves more | `403`, audited | I |
@@ -1384,11 +1397,11 @@ ssh -p 5658 <user>.<id>@<cato-test ip> id        # must fail
 
 ### M7: BepInEx and mods
 
-- [ ] Layout mapping and dependency resolver, using the archive inspector from M4.
-- [ ] Rest of the Thunderstore client (versions, dependencies) against recorded responses, plus one opt-in live test.
-- [ ] Pack update and removal; mod install, update, enable, disable, remove and reconcile.
-- [ ] Mods screen with plan review, code-execution notice and client labels.
-- [ ] **Accept:** on real Valheim 1.0+, install the pack and one mod, confirm both in the log, disable the mod, return to Vanilla and confirm no Doorstop variables remain. Injected failure at each install phase leaves the old version working.
+- [x] Layout mapping and dependency resolver, using the archive inspector from M4.
+- [x] Rest of the Thunderstore client (versions, dependencies) against recorded responses, plus one opt-in live test.
+- [x] Pack update and removal; mod install, update, enable, disable, remove and reconcile.
+- [x] Mods screen with plan review, code-execution notice and client labels.
+- [x] **Accept:** on real Valheim 1.0+, install the pack and one mod, confirm both in the log, disable the mod, return to Vanilla and confirm no Doorstop variables remain. Injected failure at each install phase leaves the old version working. Results: [evidence/m7/RESULTS.md](evidence/m7/RESULTS.md).
 
 ```bash
 ./gradlew :core:test --tests '*mods*' :daemon:test --tests '*Mod*'

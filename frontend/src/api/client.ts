@@ -21,6 +21,10 @@ export type PlayerList = Schemas["PlayerList"];
 export type FileEntry = Schemas["FileEntry"];
 export type FileContent = Schemas["FileContent"];
 export type ConfigFile = Schemas["ConfigFile"];
+export type Mods = Schemas["Mods"];
+export type Mod = Schemas["Mod"];
+export type ModPlan = Schemas["ModPlan"];
+export type ClientLabel = Schemas["ClientLabel"];
 export type ConsoleLines = Schemas["ConsoleLines"];
 
 export class ProblemError extends Error {
@@ -73,16 +77,26 @@ export async function unwrap<T>(call: Promise<{ data?: T; error?: unknown; respo
   return result.data as T;
 }
 
-/** Sends one file. Not with fetch, which cannot say how far an upload is. */
-export function upload(serverId: string, path: string, file: File, replace: boolean, onProgress: (part: number) => void, signal: AbortSignal): Promise<void> {
+type Progress = (part: number) => void;
+
+export async function upload(serverId: string, path: string, file: File, replace: boolean, onProgress: Progress, signal: AbortSignal): Promise<void> {
+  await sendFile(`/servers/${encodeURIComponent(serverId)}/files/upload?path=${encodeURIComponent(path)}&replace=${replace}`, file, onProgress, signal);
+}
+
+export async function uploadMod(serverId: string, file: File, onProgress: Progress, signal: AbortSignal): Promise<ModPlan> {
+  return JSON.parse(await sendFile(`/servers/${encodeURIComponent(serverId)}/mods/plan/upload?name=${encodeURIComponent(file.name)}`, file, onProgress, signal)) as ModPlan;
+}
+
+/** Gives the answer's text. Not with fetch, which cannot say how far an upload is. */
+function sendFile(path: string, file: File, onProgress: Progress, signal: AbortSignal): Promise<string> {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
-    request.open("POST", `/api/v1/servers/${encodeURIComponent(serverId)}/files/upload?path=${encodeURIComponent(path)}&replace=${replace}`);
+    request.open("POST", `/api/v1${path}`);
     request.setRequestHeader("Content-Type", "application/octet-stream");
     request.setRequestHeader("X-CSRF-Token", csrfToken);
     request.upload.addEventListener("progress", (event) => { if (event.lengthComputable) onProgress(event.loaded / event.total); });
     request.addEventListener("load", () => {
-      if (request.status < 300) return resolve();
+      if (request.status < 300) return resolve(request.responseText);
       try {
         reject(new ProblemError(toProblem(JSON.parse(request.responseText))));
       } catch {

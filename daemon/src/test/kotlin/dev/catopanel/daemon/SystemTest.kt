@@ -93,7 +93,8 @@ class SystemTest {
         val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds.toLong())
         while (!done()) {
             if (System.nanoTime() > until) fail("Waited $seconds s for $what.\n${bash("journalctl -u catopanel -n 30 --no-pager -o cat; systemctl status 'catopanel-*' --no-pager -n 0 || true")}")
-            Thread.sleep(200)
+            // The panel takes 300 requests a minute from one person.
+            Thread.sleep(if (seconds > 60) 1_000 else 300)
         }
     }
     private fun detail(id: String) = json(call("GET", "/servers/$id"))
@@ -408,7 +409,7 @@ class SystemTest {
     /** Downloads about 2 GB from Steam, and the pack from Thunderstore. */
     @Test
     @EnabledIfEnvironmentVariable(named = "CATO_LIVE_TESTS", matches = "1")
-    fun `the real game installs with the newest pack, starts with it and saves its world`() {
+    fun `the real game runs with the newest pack and a real mod, without the mod, and without either`() {
         val dropIn = Path.of("/run/systemd/system/catopanel-steamcmd@.service.d/test.conf")
         val pretend = dropIn.readText()
         Files.delete(dropIn)
@@ -425,6 +426,12 @@ class SystemTest {
             val log = Path.of("/var/log/catopanel/servers/$id/console.log")
             assertTrue("Chainloader startup complete" in log.readText())
             println("LIVE steps=$steps version=${live.text("gameVersion")} build=${live.text("gameBuild")} pack=${live.text("packVersion")}")
+            fun mods() = json(call("GET", "/servers/$id/mods"))
+            val plan = json(call("POST", "/servers/$id/mods/plan", """{"package":"ValheimModding-Jotunn"}"""))
+            val added = call("POST", "/servers/$id/mods/install", """{"planId":"${plan.text("id")}","hash":"${plan.text("hash")}"}""")
+            assertEquals(200, added.statusCode(), added.body())
+            val mod = (mods().at("mods") as JsonArray).single()
+            assertEquals("true", detail(id).text("restartRequired"))
             // systemd allows only 5 s here, which is too short for a real save.
             Path.of("/run/systemd/system/catopanel-server@$id.service.d").createDirectories().resolve("test.conf").writeText("[Service]\nTimeoutStopSec=150\n")
             sh("systemctl", "daemon-reload")
@@ -433,6 +440,34 @@ class SystemTest {
             waitForEnd(id)
             assertEquals(emptyList<String>(), notices(id))
             assertTrue(bash("find /srv/catopanel/servers/$id/save -name 'Livegard*'").isNotEmpty())
+
+            /** Runs it once and gives what it logged and its environment, and then stops it. */
+            fun once(): Pair<String, List<String>> {
+                val from = log.readText().length
+                assertEquals("202", act(id, "start"))
+                waitFor(id, "RUNNING", 300)
+                waitForEnd(id)
+                val environment = Path.of("/proc/${show(id, "MainPID")}/environ").readText().split('\u0000')
+                assertEquals("202", act(id, "stop"))
+                wait("the save", 160) { state(id) == "STOPPED" }
+                waitForEnd(id)
+                return log.readText().drop(from) to environment
+            }
+            val (withMod, modded) = once()
+            assertTrue("Loading [Jotunn ${mod.text("version")}]" in withMod && "Chainloader startup complete" in withMod, withMod.lines().filter { "BepInEx" in it }.joinToString("\n"))
+            assertTrue(modded.any { it.startsWith("DOORSTOP_ENABLED") })
+            val off = call("PUT", "/servers/$id/mods/${mod.text("id")}/enabled", """{"enabled":false}""")
+            assertEquals(200, off.statusCode(), off.body())
+            val (without, _) = once()
+            assertTrue("Loading [Jotunn" !in without && "Chainloader startup complete" in without)
+            assertEquals(204, call("POST", "/servers/$id/install/vanilla").statusCode())
+            val (vanilla, plain) = once()
+            assertTrue("BepInEx" !in vanilla, "BepInEx still ran")
+            println("LIVE mod=${mod.text("version")} vanilla environment=${plain.map { it.substringBefore('=') }.filter { it.isNotEmpty() }} LD=${plain.filter { it.startsWith("LD_") }}")
+            assertEquals(emptyList<String>(), plain.filter { it.startsWith("DOORSTOP") || it.startsWith("LD_PRELOAD") })
+            val pack = mods().at("pack")!!.text("id")
+            assertEquals(200, call("DELETE", "/servers/$id/mods/$pack").statusCode())
+            assertTrue(bash("ls /srv/catopanel/servers/$id/game").lines().none { it == "start_server_bepinex.sh" })
         } finally {
             dropIn.writeText(pretend)
             sh("systemctl", "daemon-reload")

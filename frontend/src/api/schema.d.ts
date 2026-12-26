@@ -1062,6 +1062,198 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/servers/{serverId}/mods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        get: operations["getMods"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/servers/{serverId}/mods/newest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        /** @description Asks Thunderstore, whose answers are kept for 10 minutes. */
+        get: operations["getNewestMods"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/servers/{serverId}/mods/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Downloads the mod and what it needs, and looks into every archive. Nothing on the server changes. */
+        post: operations["planMod"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/servers/{serverId}/mods/plan/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The same for a zip file, which is the body. */
+        post: operations["planModUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/servers/{serverId}/mods/plan/{planId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serverId: components["parameters"]["ServerId"];
+                planId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Deletes what was downloaded for it. */
+        delete: operations["discardModPlan"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/servers/{serverId}/mods/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Does exactly what the plan with this hash said, or nothing. */
+        post: operations["installMods"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/servers/{serverId}/mods/reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Compares every file with what was installed. Changes no files. */
+        post: operations["reconcileMods"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/servers/{serverId}/mods/{modId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serverId: components["parameters"]["ServerId"];
+                modId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Also removes the BepInEx pack, if the server is stopped and set to run without mods. */
+        delete: operations["removeMod"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/servers/{serverId}/mods/{modId}/enabled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serverId: components["parameters"]["ServerId"];
+                modId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setModEnabled"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/servers/{serverId}/mods/{modId}/label": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serverId: components["parameters"]["ServerId"];
+                modId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Without a label, the one from Thunderstore counts again. */
+        put: operations["setModLabel"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1439,6 +1631,81 @@ export interface components {
                 max?: string;
             }[];
         };
+        /**
+         * @description Who needs the mod, as its author says on Thunderstore.
+         * @enum {string}
+         */
+        ClientLabel: "SERVER" | "CLIENT" | "BOTH" | "UNKNOWN";
+        Mods: {
+            pack?: {
+                id: string;
+                version: string;
+                installedAt: components["schemas"]["EpochMillis"];
+            };
+            mods: components["schemas"]["Mod"][];
+            /** @description After a change: where files went that were not the mod's own. */
+            note?: string;
+            /** @description What the game loads too, though the panel did not put it there. */
+            untracked: string[];
+        };
+        Mod: {
+            id: string;
+            /** @description `Author-Mod`, or only the name if the author is not known. */
+            key: string;
+            name: string;
+            author?: string;
+            /** @description Missing if the zip file did not say. */
+            version?: string;
+            /** @enum {string} */
+            source: "THUNDERSTORE" | "UPLOAD";
+            enabled: boolean;
+            installedAt: components["schemas"]["EpochMillis"];
+            label: components["schemas"]["ClientLabel"];
+            labelOverride?: components["schemas"]["ClientLabel"];
+            labelNote?: string;
+            /** @description Why it does not work as it is. */
+            problems: string[];
+            /** @description Mods that are on and need this one. */
+            neededBy: string[];
+            /** @description How many config files came with it. */
+            configFiles: number;
+            /** @description Files that differ from what was installed. Only after a check. */
+            changedFiles?: number;
+        };
+        NewestMods: {
+            /** @description By the mod's key. */
+            versions: {
+                [key: string]: string;
+            };
+            /** @description Why some are missing. */
+            problem?: string;
+        };
+        ModPlan: {
+            id: string;
+            /** @description Send it back to install exactly this. */
+            hash: string;
+            expiresAt: components["schemas"]["EpochMillis"];
+            warnings: string[];
+            /** @description What others need comes first. */
+            steps: {
+                /** @enum {string} */
+                kind: "INSTALL" | "UPDATE" | "ENABLE";
+                key: string;
+                name: string;
+                author?: string;
+                version?: string;
+                /** @description The version that is replaced. */
+                from?: string;
+                /** @description Missing for the mod that was asked for. */
+                neededBy?: string;
+                label: components["schemas"]["ClientLabel"];
+                files: string[];
+                /** @description Files in the archive that are not installed. */
+                skipped: string[];
+                /** Format: int64 */
+                bytes: number;
+            }[];
+        };
         CreateServer: {
             name: string;
             world: string;
@@ -1455,7 +1722,7 @@ export interface components {
         Operation: {
             id: string;
             /** @enum {string} */
-            kind: "INSTALL" | "START" | "STOP" | "RESTART" | "KILL" | "DELETE";
+            kind: "INSTALL" | "START" | "STOP" | "RESTART" | "KILL" | "DELETE" | "MODS";
             /** @enum {string} */
             state: "ACTIVE" | "SUCCEEDED" | "FAILED" | "NEEDS_ATTENTION";
             /** @enum {string} */
@@ -3453,6 +3720,329 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
+        };
+    };
+    getMods: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The mods as the disk and the records have them. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mods"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    getNewestMods: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The newest version of each mod that is on Thunderstore. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewestMods"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    planMod: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["Csrf"];
+            };
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description `Author-Mod`, `Author-Mod-1.2.3` or the address of its page on Thunderstore. */
+                    package: string;
+                };
+            };
+        };
+        responses: {
+            /** @description What installing it would do. Good for 15 minutes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModPlan"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    planModUpload: {
+        parameters: {
+            query: {
+                /** @description The file's name. `Author-Mod-1.2.3.zip` also tells the author. */
+                name: string;
+            };
+            header: {
+                "X-CSRF-Token": components["parameters"]["Csrf"];
+            };
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": unknown;
+            };
+        };
+        responses: {
+            /** @description What installing it would do. Good for 15 minutes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModPlan"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
+        };
+    };
+    discardModPlan: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["Csrf"];
+            };
+            path: {
+                serverId: components["parameters"]["ServerId"];
+                planId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
+    installMods: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["Csrf"];
+            };
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    planId: string;
+                    hash: string;
+                    /**
+                     * @description Also what the mod needs.
+                     * @default true
+                     */
+                    dependencies?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Installed. The mods as they are now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mods"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    reconcileMods: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["Csrf"];
+            };
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The mods, with `changedFiles` filled in. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mods"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    removeMod: {
+        parameters: {
+            query?: {
+                /** @description Also remove the config files that came with it. */
+                configs?: boolean;
+            };
+            header: {
+                "X-CSRF-Token": components["parameters"]["Csrf"];
+            };
+            path: {
+                serverId: components["parameters"]["ServerId"];
+                modId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. The mods as they are now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mods"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    setModEnabled: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["Csrf"];
+            };
+            path: {
+                serverId: components["parameters"]["ServerId"];
+                modId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    enabled: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Changed. The mods as they are now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mods"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    setModLabel: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["Csrf"];
+            };
+            path: {
+                serverId: components["parameters"]["ServerId"];
+                modId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    label?: components["schemas"]["ClientLabel"];
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Changed. The mods as they are now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mods"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
         };
     };
 }

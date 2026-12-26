@@ -41,7 +41,7 @@ Stop test servers and build daemons as soon as a test is done, then run `wsl --t
 | `deploy/` | systemd units, polkit rule, launchers, proxy examples, installer |
 | `testkit/` | Fake Valheim server and fake supervisor |
 
-`daemon/servers/` runs the servers: `Lifecycle` (operations), `Monitor` (live state), `ConsoleLog` (shared log buffer). `testkit/linux/` installs the working tree on `cato-test`.
+`daemon/servers/` runs the servers: `Lifecycle` (operations), `Monitor` (live state), `ConsoleLog` (shared log buffer), `Mods` (mod changes, each a journalled list of renames). `testkit/linux/` installs the working tree on `cato-test`.
 
 ## Commands
 

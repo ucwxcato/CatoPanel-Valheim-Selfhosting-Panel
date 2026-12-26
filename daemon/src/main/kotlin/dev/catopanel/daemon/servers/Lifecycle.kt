@@ -42,13 +42,16 @@ import dev.catopanel.daemon.service.invalid
 import dev.catopanel.daemon.service.liveServer
 import dev.catopanel.daemon.service.loadAccess
 import dev.catopanel.daemon.service.notFound
+import dev.catopanel.host.fs.ChangedOnDisk
 import dev.catopanel.host.fs.FileRefused
 import dev.catopanel.host.fs.deleteTree
 import dev.catopanel.host.fs.replaceFile
 import dev.catopanel.host.logs.LogPosition
-import dev.catopanel.host.mods.InstalledPack
 import dev.catopanel.host.mods.ModProblem
+import dev.catopanel.host.mods.Move
 import dev.catopanel.host.mods.PackInstaller
+import dev.catopanel.host.mods.PreparedPack
+import dev.catopanel.host.mods.Swap
 import dev.catopanel.host.supervisor.SupervisorException
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CancellationException
@@ -346,6 +349,12 @@ class Lifecycle(
                         if (desired(runtime.id) == DesiredState.STOPPED) failed("The restart was cancelled.")
                         doStart(runtime, operation)
                     }
+                    // Only after a restart of the panel: ModService does the whole change by itself.
+                    OperationKind.MODS -> {
+                        val left = undoMoves(host.files(runtime.id), operation, log)
+                        host.files(runtime.id).delete(Swap.WORK)
+                        failed("The panel was restarted while mods were being changed, so nothing was changed. Try again.$left")
+                    }
                     // Only after a restart of the panel. Deleting again is safe, but the owner should decide.
                     OperationKind.DELETE -> failed("Deleting was interrupted. Delete the server again.")
                 }
@@ -413,6 +422,7 @@ class Lifecycle(
         // Running already: the panel was restarted after it had asked for the start.
         if (asked.ended) {
             val spec = (compile(runtime) as? CompileResult.Ready)?.spec ?: failed("The settings do not allow a start any more. Look at them again.")
+            lookAtMods(runtime)
             writeLaunchFile(runtime, spec)
             host.supervisor.resetFailed(runtime.unit)
             host.supervisor.start(runtime.unit)
@@ -429,6 +439,20 @@ class Lifecycle(
                 else -> "The server ended right after it started. The console shows its last lines."
             },
         )
+    }
+
+    /** Mods are files, and people change files. Says what is not as the panel left it, but starts anyway. */
+    private suspend fun lookAtMods(runtime: ServerRuntime) {
+        if (runtime.record?.settings?.runner != Runner.BEPINEX) return
+        try {
+            val files = host.files(runtime.id)
+            val missing = followDisk(db, runtime.id, files)
+            if (missing.isNotEmpty()) runtime.console.note("The files of these mods are gone: ${missing.joinToString { it.name }}", clock.now())
+            val others = untracked(files, db.query { loadMods(runtime.id) })
+            if (others.isNotEmpty()) runtime.console.note("Not added by the panel, but loaded too: ${others.take(20).joinToString()}", clock.now())
+        } catch (e: FileRefused) {
+            log.warn("The mods of {} could not be checked: {}", runtime.id, e.message)
+        }
     }
 
     private suspend fun writeLaunchFile(runtime: ServerRuntime, spec: LaunchSpec) {
@@ -478,7 +502,7 @@ class Lifecycle(
         val settings = runtime.record?.settings ?: failed("The saved settings of this server cannot be read.")
         if (mode == InstallMode.PACK || settings.runner == Runner.BEPINEX && PackInstaller.state(files) != BepInExState.READY) {
             phase(runtime, operation, Phase.PACK)
-            installPack(runtime)
+            installPack(runtime, operation)
         }
         phase(runtime, operation, Phase.FINISH)
         setInstall(runtime.id, InstallState.INSTALLED)
@@ -516,22 +540,47 @@ class Lifecycle(
         }
     }
 
-    private suspend fun installPack(runtime: ServerRuntime) {
+    private suspend fun installPack(runtime: ServerRuntime, operation: Operation) {
+        val files = host.files(runtime.id)
+        // From a run that the panel did not survive.
+        undoMoves(files, operation, log)
         val previous = db.query {
             (Mods innerJoin ModFiles).selectAll().where { (Mods.serverId eq runtime.id) and (Mods.packageKey eq PACK_KEY) }.map { it[ModFiles.path] }.toSet()
         }
+        var moves = emptyList<Move>()
+        fun putBack() {
+            undoMoves(files, operation.copy(detail = operation.detail.copy(moves = moves)), log)
+            try { files.delete(Swap.WORK) } catch (e: IOException) { log.warn("The work folder of {} could not be deleted", runtime.id, e) }
+        }
         val pack = try {
-            packs.installNewest(host.files(runtime.id), previous)
+            val pack = packs.prepareNewest(files, previous)
+            phase(runtime, operation, Phase.PACK) { it.copy(moves = pack.moves) }
+            moves = pack.moves
+            Swap.apply(files, moves)
+            pack
         } catch (e: ModProblem) {
             e.cause?.let { log.warn("The BepInEx pack could not be installed", it) }
             packMissing(runtime, checkNotNull(e.message))
         } catch (e: FileRefused) {
+            putBack()
             packMissing(runtime, checkNotNull(e.message))
+        } catch (_: ChangedOnDisk) {
+            putBack()
+            packMissing(runtime, "Something else changed the files of BepInEx at the same time.")
         } catch (e: IOException) {
+            putBack()
             log.error("The BepInEx pack could not be written", e)
             packMissing(runtime, "The files of BepInEx could not be written.")
         }
-        remember(runtime.id, pack)
+        try {
+            remember(runtime, operation, pack)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            putBack()
+            throw e
+        }
+        files.delete(Swap.WORK)
         runtime.console.note("BepInEx pack ${pack.version} installed", clock.now())
     }
 
@@ -545,7 +594,18 @@ class Lifecycle(
         throw Ended(OperationState.NEEDS_ATTENTION, "$reason The game is installed, but BepInEx is not.")
     }
 
-    private suspend fun remember(serverId: String, pack: InstalledPack) = db.query {
+    private suspend fun remember(runtime: ServerRuntime, operation: Operation, pack: PreparedPack) {
+        // In the same transaction as the records: from then on nothing must be taken back.
+        val done = checkNotNull(runtime.operation?.takeIf { it.id == operation.id }).let { it.copy(detail = it.detail.copy(moves = emptyList())) }
+        db.query {
+            operations.write(done)
+            rememberFiles(runtime.id, pack)
+        }
+        monitor.setOperation(runtime, done)
+    }
+
+    /** Call inside a transaction. */
+    private fun rememberFiles(serverId: String, pack: PreparedPack) {
         Mods.deleteWhere { (Mods.serverId eq serverId) and (Mods.packageKey eq PACK_KEY) }
         val modId = UUID.randomUUID().toString()
         Mods.insert {

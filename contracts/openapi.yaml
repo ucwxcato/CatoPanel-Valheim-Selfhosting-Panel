@@ -20,6 +20,7 @@ tags:
   - name: servers
   - name: settings
   - name: files
+  - name: mods
   - name: streams
 
 paths:
@@ -1334,6 +1335,247 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "428": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/mods:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    get:
+      operationId: getMods
+      tags: [mods]
+      x-scope: server.mods.view
+      responses:
+        "200":
+          description: The mods as the disk and the records have them.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mods" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/mods/newest:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    get:
+      operationId: getNewestMods
+      tags: [mods]
+      x-scope: server.mods.view
+      description: |
+        Asks Thunderstore, whose answers are kept for 10 minutes.
+      responses:
+        "200":
+          description: The newest version of each mod that is on Thunderstore.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NewestMods" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/mods/plan:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    post:
+      operationId: planMod
+      tags: [mods]
+      x-scope: server.mods.manage
+      description: |
+        Downloads the mod and what it needs, and looks into every archive. Nothing on the server changes.
+      parameters: [{ $ref: "#/components/parameters/Csrf" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [package]
+              properties:
+                package: { type: string, maxLength: 500, description: "`Author-Mod`, `Author-Mod-1.2.3` or the address of its page on Thunderstore." }
+      responses:
+        "200":
+          description: What installing it would do. Good for 15 minutes.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModPlan" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/mods/plan/upload:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    post:
+      operationId: planModUpload
+      tags: [mods]
+      x-scope: server.mods.manage
+      description: |
+        The same for a zip file, which is the body.
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+        - { name: name, in: query, required: true, description: "The file's name. `Author-Mod-1.2.3.zip` also tells the author.", schema: { type: string, maxLength: 255 } }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream: {}
+      responses:
+        "200":
+          description: What installing it would do. Good for 15 minutes.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModPlan" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/mods/plan/{planId}:
+    parameters:
+      - $ref: "#/components/parameters/ServerId"
+      - { name: planId, in: path, required: true, schema: { type: string } }
+    delete:
+      operationId: discardModPlan
+      tags: [mods]
+      x-scope: server.mods.manage
+      description: |
+        Deletes what was downloaded for it.
+      parameters: [{ $ref: "#/components/parameters/Csrf" }]
+      responses:
+        "204": { description: Gone. }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/mods/install:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    post:
+      operationId: installMods
+      tags: [mods]
+      x-scope: server.mods.manage
+      description: |
+        Does exactly what the plan with this hash said, or nothing.
+      parameters: [{ $ref: "#/components/parameters/Csrf" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [planId, hash]
+              properties:
+                planId: { type: string }
+                hash: { type: string }
+                dependencies: { type: boolean, default: true, description: Also what the mod needs. }
+      responses:
+        "200":
+          description: Installed. The mods as they are now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mods" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/mods/reconcile:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    post:
+      operationId: reconcileMods
+      tags: [mods]
+      x-scope: server.mods.manage
+      description: |
+        Compares every file with what was installed. Changes no files.
+      parameters: [{ $ref: "#/components/parameters/Csrf" }]
+      responses:
+        "200":
+          description: The mods, with `changedFiles` filled in.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mods" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/mods/{modId}:
+    parameters:
+      - $ref: "#/components/parameters/ServerId"
+      - { name: modId, in: path, required: true, schema: { type: string } }
+    delete:
+      operationId: removeMod
+      tags: [mods]
+      x-scope: server.mods.manage
+      description: |
+        Also removes the BepInEx pack, if the server is stopped and set to run without mods.
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+        - { name: configs, in: query, required: false, description: Also remove the config files that came with it., schema: { type: boolean } }
+      responses:
+        "200":
+          description: Removed. The mods as they are now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mods" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/mods/{modId}/enabled:
+    parameters:
+      - $ref: "#/components/parameters/ServerId"
+      - { name: modId, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: setModEnabled
+      tags: [mods]
+      x-scope: server.mods.manage
+      parameters: [{ $ref: "#/components/parameters/Csrf" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+      responses:
+        "200":
+          description: Changed. The mods as they are now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mods" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/mods/{modId}/label:
+    parameters:
+      - $ref: "#/components/parameters/ServerId"
+      - { name: modId, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: setModLabel
+      tags: [mods]
+      x-scope: server.mods.manage
+      description: |
+        Without a label, the one from Thunderstore counts again.
+      parameters: [{ $ref: "#/components/parameters/Csrf" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                label: { $ref: "#/components/schemas/ClientLabel" }
+                note: { type: string, maxLength: 200 }
+      responses:
+        "200":
+          description: Changed. The mods as they are now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mods" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
 
 components:
   securitySchemes:
@@ -1856,6 +2098,81 @@ components:
               several: { type: boolean, description: "Several options at once, separated by commas." }
               min: { type: string }
               max: { type: string }
+    ClientLabel:
+      type: string
+      enum: [SERVER, CLIENT, BOTH, UNKNOWN]
+      description: Who needs the mod, as its author says on Thunderstore.
+    Mods:
+      type: object
+      additionalProperties: false
+      required: [mods, untracked]
+      properties:
+        pack:
+          type: object
+          additionalProperties: false
+          required: [id, version, installedAt]
+          properties:
+            id: { type: string }
+            version: { type: string }
+            installedAt: { $ref: "#/components/schemas/EpochMillis" }
+        mods: { type: array, items: { $ref: "#/components/schemas/Mod" } }
+        note: { type: string, description: "After a change: where files went that were not the mod's own." }
+        untracked: { type: array, items: { type: string }, description: "What the game loads too, though the panel did not put it there." }
+    Mod:
+      type: object
+      additionalProperties: false
+      required: [id, key, name, source, enabled, installedAt, label, problems, neededBy, configFiles]
+      properties:
+        id: { type: string }
+        key: { type: string, description: "`Author-Mod`, or only the name if the author is not known." }
+        name: { type: string }
+        author: { type: string }
+        version: { type: string, description: Missing if the zip file did not say. }
+        source: { type: string, enum: [THUNDERSTORE, UPLOAD] }
+        enabled: { type: boolean }
+        installedAt: { $ref: "#/components/schemas/EpochMillis" }
+        label: { $ref: "#/components/schemas/ClientLabel" }
+        labelOverride: { $ref: "#/components/schemas/ClientLabel" }
+        labelNote: { type: string }
+        problems: { type: array, items: { type: string }, description: Why it does not work as it is. }
+        neededBy: { type: array, items: { type: string }, description: Mods that are on and need this one. }
+        configFiles: { type: integer, description: How many config files came with it. }
+        changedFiles: { type: integer, description: Files that differ from what was installed. Only after a check. }
+    NewestMods:
+      type: object
+      additionalProperties: false
+      required: [versions]
+      properties:
+        versions: { type: object, additionalProperties: { type: string }, description: By the mod's key. }
+        problem: { type: string, description: Why some are missing. }
+    ModPlan:
+      type: object
+      additionalProperties: false
+      required: [id, hash, expiresAt, steps, warnings]
+      properties:
+        id: { type: string }
+        hash: { type: string, description: Send it back to install exactly this. }
+        expiresAt: { $ref: "#/components/schemas/EpochMillis" }
+        warnings: { type: array, items: { type: string } }
+        steps:
+          type: array
+          description: What others need comes first.
+          items:
+            type: object
+            additionalProperties: false
+            required: [kind, key, name, label, files, skipped, bytes]
+            properties:
+              kind: { type: string, enum: [INSTALL, UPDATE, ENABLE] }
+              key: { type: string }
+              name: { type: string }
+              author: { type: string }
+              version: { type: string }
+              from: { type: string, description: The version that is replaced. }
+              neededBy: { type: string, description: Missing for the mod that was asked for. }
+              label: { $ref: "#/components/schemas/ClientLabel" }
+              files: { type: array, items: { type: string } }
+              skipped: { type: array, items: { type: string }, description: Files in the archive that are not installed. }
+              bytes: { type: integer, format: int64 }
     CreateServer:
       type: object
       additionalProperties: false
@@ -1876,7 +2193,7 @@ components:
       required: [id, kind, state, startedAt]
       properties:
         id: { type: string }
-        kind: { type: string, enum: [INSTALL, START, STOP, RESTART, KILL, DELETE] }
+        kind: { type: string, enum: [INSTALL, START, STOP, RESTART, KILL, DELETE, MODS] }
         state: { type: string, enum: [ACTIVE, SUCCEEDED, FAILED, NEEDS_ATTENTION] }
         phase: { type: string, enum: [GAME, PACK, FINISH, STOPPING, STARTING] }
         step: { type: string, description: "SteamCMD's own word for what it does, such as downloading." }

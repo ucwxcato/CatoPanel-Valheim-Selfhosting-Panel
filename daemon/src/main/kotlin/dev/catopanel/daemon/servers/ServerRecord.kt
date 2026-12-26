@@ -28,8 +28,10 @@ import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.max
 import org.jetbrains.exposed.v1.core.neq
+import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
@@ -73,7 +75,8 @@ fun loadRecord(serverId: String, key: PanelKey): ServerRecord? {
         Mods.selectAll().where { (Mods.serverId eq serverId) and (Mods.packageKey eq PACK_KEY) }.singleOrNull()?.get(Mods.version),
         LaunchSnapshots.selectAll().where { LaunchSnapshots.serverId eq serverId }.orderBy(LaunchSnapshots.startedAt, SortOrder.DESC).limit(1)
             .singleOrNull()?.let { LastStart(it[LaunchSnapshots.launchHmac], it[LaunchSnapshots.modFingerprint], it[LaunchSnapshots.configFingerprint], PanelJson.decodeFromString<StartRecord>(it[LaunchSnapshots.redactedJson]).build) },
-        Operations.selectAll().where { Operations.serverId eq serverId }.orderBy(Operations.startedAt, SortOrder.DESC).limit(5)
+        // A finished change of mods has its own place to show its result, and must not hide a failed install.
+        Operations.selectAll().where { (Operations.serverId eq serverId) and ((Operations.kind neq OperationKind.MODS.name) or Operations.finishedAt.isNull()) }.orderBy(Operations.startedAt, SortOrder.DESC).limit(5)
             .map(Operation::of).let { latest -> latest.firstOrNull { it.finishedAt == null } ?: latest.firstOrNull() },
     )
 }
@@ -96,7 +99,7 @@ fun portsOfOthers(serverId: String): Set<Int> = ServerPorts.selectAll().where { 
 
 /** Call inside a transaction. Changes when mods are added, removed, switched or updated. */
 fun modFingerprint(serverId: String): String = sha256Hex(
-    Mods.selectAll().where { Mods.serverId eq serverId }.map { "${it[Mods.packageKey]} ${it[Mods.version]} ${it[Mods.state]}" }.sorted().joinToString("\n"),
+    Mods.selectAll().where { Mods.serverId eq serverId }.map { "${it[Mods.packageKey]} ${it[Mods.version]} ${it[Mods.archiveSha256]} ${it[Mods.state]}" }.sorted().joinToString("\n"),
 )
 
 /**

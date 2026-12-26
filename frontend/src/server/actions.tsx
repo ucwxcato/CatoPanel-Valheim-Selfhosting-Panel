@@ -70,6 +70,20 @@ export function Lifecycle({ server }: { server: ServerDetail }) {
   );
 }
 
+/** The newest BepInEx, for the page that lists the mods. */
+export function UpdatePack({ server, version }: { server: ServerDetail; version: string }) {
+  const me = useMe();
+  const act = useAct(server);
+  const [asking, setAsking] = useState(false);
+  const reason = !can(me, "server.install", server.id) ? NOT_ALLOWED : isActive(server) ? "" : isOff(server) ? undefined : "Stop the server first.";
+  return (
+    <>
+      <Button unavailable={reason} onClick={() => setAsking(true)}>Update to {version}</Button>
+      {asking && <Confirm {...INSTALLS.pack} run={() => act.install("pack")} onClose={() => setAsking(false)} />}
+    </>
+  );
+}
+
 interface ConfirmProps {
   title: string;
   text: string;

@@ -22,8 +22,14 @@ fun main() {
             val store = if (project == "desktop") "desktopstore" else "phonestore01"
             panel.server(store, "The $project store")
             fillStore(panel.paths.servers.resolve(store))
+            // Only the mods tests change this one.
+            panel.server(if (project == "desktop") "desktopmods1" else "phonemods001", "The $project workshop")
             panel.user("owner-$project", setOf(Scope.ADMIN))
-            panel.user("reader-$project", servers = mapOf(store to RolePreset.VIEWER.scopes + setOf(Scope.SERVER_LISTS_VIEW, Scope.SERVER_FILES_VIEW)))
+            // One person may make 300 requests a minute, and the owner is near that already.
+            panel.user("modder-$project", setOf(Scope.ADMIN))
+            panel.user("reader-$project", servers = mapOf(
+                store to RolePreset.VIEWER.scopes + setOf(Scope.SERVER_LISTS_VIEW, Scope.SERVER_FILES_VIEW, Scope.SERVER_MODS_VIEW),
+            ))
             panel.user("manager-$project", servers = mapOf(hall to RolePreset.OPERATOR.scopes + setOf(Scope.SERVER_USERS_VIEW, Scope.SERVER_USERS_MANAGE)))
             panel.user("viewer-$project", servers = mapOf(hall to RolePreset.VIEWER.scopes))
             panel.user("smith-$project", servers = mapOf(forge to RolePreset.MANAGER.scopes))
@@ -33,6 +39,12 @@ fun main() {
         }
         panel.user("nobody")
     }
+    panel.packages.offer("Example-Boat_Library-1.0.0", categories = listOf("Libraries"))
+    panel.packages.offer("Example-Better_Boats-1.1.0", "Example-Boat_Library-1.0.0", categories = listOf("Server-side", "Client-side"))
+    panel.packages.offer(
+        "Example-Better_Boats-1.2.0", "Example-Boat_Library-1.0.0", categories = listOf("Server-side", "Client-side"),
+        files = mapOf("plugins/BetterBoats.dll" to "MZ", "config/example.boats.cfg" to "[Boats]\nSpeed = 2\n", "README.md" to "Boats"),
+    )
     // What a mod or a player with a clever name could write.
     Files.createDirectories(panel.paths.logs("desktophall1"))
     panel.systemd.print("desktophall1", "\u001B[31mGot character ZDOID from <img src=x onerror=alert(1)>\u001B[0m : 1:1")

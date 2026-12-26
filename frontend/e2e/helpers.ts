@@ -33,3 +33,6 @@ export async function noSidewaysScroll(page: Page): Promise<void> {
 
 /** Has files, configs and player lists. */
 export const storeId = (project: string) => (project === "desktop" ? "desktopstore" : "phonestore01");
+
+/** For the mods tests alone. */
+export const modsId = (project: string) => (project === "desktop" ? "desktopmods1" : "phonemods001");

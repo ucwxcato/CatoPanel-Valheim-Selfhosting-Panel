@@ -9,12 +9,13 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
 
-class InstalledPack(val version: String, val archiveSha256: String, val files: List<PlacedFile>)
+/** @property moves put it in place. Until they are applied, the server still has what it had. */
+class PreparedPack(val version: String, val archiveSha256: String, val files: List<PlacedFile>, val moves: List<Move>)
 
-/** Installs the BepInEx pack into a stopped server. Safe to repeat after it was interrupted at any point. */
+/** Brings the BepInEx pack to a stopped server. */
 class PackInstaller(private val source: PackageSource, private val staging: Path, private val limits: ArchiveLimits = ArchiveLimits()) {
-    /** [previous] are the files an earlier version put there. Those the new one no longer has are removed. */
-    fun installNewest(files: ServerFiles, previous: Set<String>): InstalledPack {
+    /** [previous] are the files that an earlier version put there. Those the new one no longer has are taken away. */
+    fun prepareNewest(files: ServerFiles, previous: Set<String>): PreparedPack {
         val work = Files.createDirectories(staging.resolve("pack-${UUID.randomUUID()}"))
         try {
             val version = source.newest(BepInExPack.NAMESPACE, BepInExPack.NAME)
@@ -29,15 +30,14 @@ class PackInstaller(private val source: PackageSource, private val staging: Path
                 }
                 zip.extract(layout, unpacked)
             }
+            files.delete(Swap.WORK)
+            val coming = placed.map { it.path }.filterNot { BepInExPack.isConfig(it) && files.info("game/$it") != null }
+            for (path in coming) files.moveIn(unpacked.resolve(path), "${Swap.WORK}/new/pack/$path")
+            val going = (previous + coming).filter { !BepInExPack.isConfig(it) && files.info("game/$it") != null }
             // The script goes first and comes back last: without it the pack counts as not installed.
-            files.delete("game/${BepInExPack.SCRIPT}")
-            for (file in placed.sortedBy { it.path == BepInExPack.SCRIPT }) {
-                val target = "game/${file.path}"
-                if (BepInExPack.isConfig(file.path) && files.info(target) != null) continue
-                files.moveIn(unpacked.resolve(file.path), target)
-            }
-            for (old in previous - placed.map { it.path }.toSet()) if (!BepInExPack.isConfig(old)) files.delete("game/$old")
-            return InstalledPack(version.version, sha256(archive), placed)
+            val moves = going.sortedBy { it != BepInExPack.SCRIPT }.map { Move("game/$it", "${Swap.WORK}/old/pack/$it") } +
+                coming.sortedBy { it == BepInExPack.SCRIPT }.map { Move("${Swap.WORK}/new/pack/$it", "game/$it") }
+            return PreparedPack(version.version, sha256(archive), placed, moves)
         } finally {
             deleteTree(work)
         }

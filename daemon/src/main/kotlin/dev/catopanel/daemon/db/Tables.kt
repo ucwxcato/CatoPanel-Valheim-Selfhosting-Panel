@@ -133,6 +133,7 @@ object Mods : Table("mods") {
     val state = varchar("state", 16)
     val clientLabel = varchar("client_label", 16)
     val labelOverride = varchar("label_override", 16).nullable()
+    val labelNote = varchar("label_note", 200)
     val installedBy = varchar("installed_by", 36).nullable()
     val installedAt = long("installed_at")
     override val primaryKey = PrimaryKey(id)

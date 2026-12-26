@@ -28,7 +28,7 @@ export function progressText(operation: Operation): string {
     case "FINISH": return "Finishing";
     case "STOPPING": return "Stopping, the world is being saved";
     case "STARTING": return "Starting";
-    default: return (operation.step && STEPS[operation.step]) || (operation.kind === "INSTALL" ? "Getting Valheim from Steam" : "Working");
+    default: return (operation.step && STEPS[operation.step]) || (operation.kind === "INSTALL" ? "Getting Valheim from Steam" : operation.kind === "MODS" ? "Changing mods" : "Working");
   }
 }
 

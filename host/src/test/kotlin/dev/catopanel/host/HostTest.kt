@@ -5,6 +5,7 @@ import dev.catopanel.core.lifecycle.UnitStatus
 import dev.catopanel.host.fs.ChangedOnDisk
 import dev.catopanel.host.fs.Expect
 import dev.catopanel.host.fs.FileRefused
+import dev.catopanel.host.fs.deleteTree
 import dev.catopanel.host.fs.SafeRoot
 import dev.catopanel.host.fs.ServerFiles
 import dev.catopanel.host.fs.replaceFile
@@ -260,12 +261,23 @@ class HostTest {
         val target = dir.resolve("servers/$ID/game/plugins").createDirectory()
         val aside = dir.resolve("servers/$ID/game/aside")
         val done = AtomicBoolean()
+        // The panel may make the folder again in between. That must not end the attack.
+        fun insist(step: () -> Unit) {
+            while (true) try {
+                return step()
+            } catch (_: java.nio.file.FileSystemException) {
+                // The panel can also put a file in while this deletes.
+                try { deleteTree(target) } catch (_: java.nio.file.FileSystemException) { continue }
+            }
+        }
+        var swaps = 0
         val mod = thread {
             while (!done.get()) {
+                swaps++
                 Files.move(target, aside)
-                Files.createSymbolicLink(target, outside)
+                insist { Files.createSymbolicLink(target, outside) }
                 Files.delete(target)
-                Files.move(aside, target)
+                insist { Files.move(aside, target) }
             }
         }
         var refusals = 0
@@ -282,10 +294,11 @@ class HostTest {
             } catch (_: java.nio.file.FileSystemException) {
                 refusals++
             }
-            if (!mod.isAlive) break
         }
+        assertTrue(mod.isAlive, "the attack ended early")
         done.set(true)
         mod.join()
+        assertTrue(swaps > 1000, "only $swaps swaps")
         assertTrue(refusals > 0, "the swap never hit")
         assertEquals(listOf("secret"), Files.list(outside).use { all -> all.map { it.fileName.toString() }.toList() })
         assertEquals("secret", outside.resolve("secret").readText())

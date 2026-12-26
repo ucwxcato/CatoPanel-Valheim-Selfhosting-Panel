@@ -9,6 +9,7 @@ import { can, useMe } from "../app/session";
 import { TwoFactorHint } from "../app/Shell";
 import { Console } from "../console/Console";
 import { Files } from "../files/Files";
+import { Mods } from "../mods/Mods";
 import { Players } from "../players/Players";
 import { Settings } from "../settings/Settings";
 import { Button } from "../ui/Button";
@@ -62,6 +63,7 @@ function Live({ server, tab }: { server: ServerDetail; tab: string | undefined }
   const tabs = [
     ...(can(me, "server.settings.view", id) ? [["settings", "Settings"] as const] : []),
     ...(can(me, "server.lists.view", id) ? [["players", "Players"] as const] : []),
+    ...(can(me, "server.mods.view", id) ? [["mods", "Mods"] as const] : []),
     ...(can(me, "server.files.view", id) ? [["files", "Files"] as const] : []),
     ...(can(me, "server.users.view", id) ? [["access", "Access"] as const] : []),
   ];
@@ -94,6 +96,7 @@ function Live({ server, tab }: { server: ServerDetail; tab: string | undefined }
         {tab === "access" && <Access serverId={id} />}
         {tab === "settings" && <Settings server={server} dock={dock} />}
         {tab === "players" && <Players serverId={id} />}
+        {tab === "mods" && <Mods server={server} />}
         {tab === "files" && <Files server={server} />}
         {tab === undefined && <Overview server={server} />}
       </div>
