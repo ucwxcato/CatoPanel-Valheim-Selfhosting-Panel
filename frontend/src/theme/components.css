@@ -109,6 +109,22 @@ a.btn { display: inline-grid; align-content: center; }
 .command ins { text-decoration: none; background: var(--color-bg-raised); color: var(--color-ok-moss); }
 summary { cursor: pointer; font-weight: 500; }
 
+/* Files and lists */
+.crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-height: 36px; }
+.crumbs span { display: inline-flex; align-items: center; gap: 6px; }
+.crumbs a, .file-name { text-decoration: underline; text-decoration-color: var(--color-border-control); text-underline-offset: 3px; overflow-wrap: anywhere; }
+.crumbs a:hover, .file-name:hover { text-decoration-color: var(--color-accent-mead); }
+.editor { height: max(280px, 52dvh); border: 1px solid var(--color-border-control); border-radius: 4px; overflow: hidden; background: var(--color-bg-console); }
+.editor:focus-within { outline: 2px solid var(--color-accent-mead); outline-offset: 1px; }
+.dropping { outline: 2px dashed var(--color-accent-mead); outline-offset: 6px; border-radius: 4px; }
+.progress { display: block; width: 100%; height: 8px; margin-top: 8px; accent-color: var(--color-accent-mead); }
+.conflict { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 14px; }
+.diff { margin-top: 6px; max-height: 40dvh; overflow: auto; background: var(--color-bg-console); border: 1px solid var(--color-line); border-radius: 4px; padding: 10px 12px; font: 400 13.5px/1.6 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff ins, .diff del { display: block; text-decoration: none; }
+.diff ins { color: var(--color-ok-moss); }
+.diff del { color: var(--color-danger-ember); }
+.config-section { border-bottom: 1px solid var(--color-line); padding-bottom: 4px; }
+
 /* Overview */
 .overview { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
 .overview-part { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); }
@@ -171,7 +187,8 @@ summary { cursor: pointer; font-weight: 500; }
   .rail-foot { grid-auto-flow: column; justify-content: start; padding-top: 8px; }
   .rail-link { min-height: 44px; align-content: center; }
   .scopes { grid-template-columns: 1fr; gap: 0; }
-  .settings-group, .modifier { grid-template-columns: minmax(0, 1fr); }
+  .settings-group, .modifier, .conflict { grid-template-columns: minmax(0, 1fr); }
+  .crumbs a, .file-name { min-height: 44px; display: inline-grid; align-content: center; }
   summary { min-height: 44px; align-content: center; }
   .seg label { min-height: 44px; }
   .dialog { padding: 18px 16px; }
@@ -186,5 +203,10 @@ summary { cursor: pointer; font-weight: 500; }
   .console-shut { height: auto; }
   .console-bar .btn, .console-bar .input, .console-bar input.input { min-height: 44px; }
   .console-bar .input, .console-bar input.input { flex: 1 1 120px; width: auto; }
-  .stack td[data-label]::before { content: attr(data-label); color: var(--color-text-muted); }
+  .stack td[data-label]::before { content: attr(data-label); color: var(--color-text-muted); flex: none; }
+  .stack td[data-label]:empty { display: none; }
+  /* A folder has many rows: the name, then size and date on one line. */
+  .file-rows tr { grid-template-columns: auto 1fr; gap: 2px 14px; }
+  .file-rows td:first-child, .file-rows td:last-child { grid-column: 1 / -1; }
+  .file-rows td[data-label]::before { content: none; }
 }

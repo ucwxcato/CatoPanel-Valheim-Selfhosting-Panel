@@ -48,6 +48,7 @@ export function ScopeForm({ value, onChange, presets, grantable, original }: Sco
           })}
         </div>
         {SERVER_SCOPES.some(([scope]) => !grantable.includes(scope)) && <p className="hint mt-3">Grey permissions are ones you don't have yourself, so you can't change them.</p>}
+        {(everything || value.includes("server.files.view")) && <p className="hint mt-3">Whoever can open files can also read passwords and webhook addresses that mods keep in their settings.</p>}
       </fieldset>
       {(everything || value.includes("server.mods.manage")) && (
         <div className="risk">

@@ -210,6 +210,30 @@ class SystemTest {
     }
 
     @Test
+    fun `the game can use what the panel writes, and links it plants lead nowhere`() {
+        val id = running()
+        val save = "/srv/catopanel/servers/$id/save"
+        fun asGame(script: String) = bash("runuser -u valheim -- bash -c 'umask 007; $script'")
+        asGame("echo V_first > $save/bannedlist.txt")
+        val hash = (json(call("GET", "/servers/$id/lists")).at("lists") as JsonArray).first { it.text("kind") == "banned" }.text("hash")
+        assertEquals("200", code(call("PUT", "/servers/$id/lists/banned", """{"add":"V_second"}""", ifMatch = hash)))
+        assertEquals("V_first\nV_second", asGame("cat $save/bannedlist.txt"))
+        asGame("echo V_third >> $save/bannedlist.txt")
+        assertEquals("409 CHANGED_ON_DISK", code(call("PUT", "/servers/$id/lists/banned", """{"add":"V_x"}""", ifMatch = hash)))
+        val folder = "game/BepInEx/config/made"
+        asGame("mkdir -p /srv/catopanel/servers/$id/game/BepInEx/config") // As the pack would.
+        assertEquals("204", code(call("POST", "/servers/$id/files/mkdir", """{"path":"$folder"}""")))
+        assertEquals("200", code(call("PUT", "/servers/$id/files/content?path=$folder/a.cfg", """{"text":"a = 1"}""", ifMatch = "none")))
+        asGame("echo b = 2 >> /srv/catopanel/servers/$id/$folder/a.cfg; echo x > /srv/catopanel/servers/$id/$folder/new; ln -s /etc /srv/catopanel/servers/$id/$folder/etc; ln -s /etc/catopanel/secret.key /srv/catopanel/servers/$id/$folder/key.txt")
+        assertEquals("409 FILE_REFUSED", code(call("GET", "/servers/$id/files?path=$folder/etc")))
+        assertEquals("409 FILE_REFUSED", code(call("GET", "/servers/$id/files/content?path=$folder/key.txt")))
+        assertEquals("409 FILE_REFUSED", code(call("PUT", "/servers/$id/files/content?path=$folder/etc/x.txt", """{"text":"x"}""", ifMatch = "none")))
+        assertFalse("root:" in call("GET", "/servers/$id/files/download?path=$folder").body())
+        assertEquals("204", code(call("POST", "/servers/$id/files/delete", """{"path":"$folder"}""")))
+        assertTrue(Path.of("/etc/passwd").exists() && Path.of("/etc/catopanel/secret.key").exists())
+    }
+
+    @Test
     fun `a clean stop saves, and also ends processes the game left behind`() {
         val id = running("FAKE_SPAWN_CHILD=1")
         val group = "/sys/fs/cgroup" + show(id, "ControlGroup")

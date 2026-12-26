@@ -103,3 +103,14 @@ test("someone who may only look sees why the buttons do nothing, and no console"
   await expect(page.getByText("You can't create servers")).toBeVisible();
   await noSidewaysScroll(page);
 });
+
+test("reloading a page a few times keeps the live connection", async ({ browser, page }, { project }) => {
+  // Not the owner: together, the tests reach the limit of 300 requests a minute for one person.
+  await open(browser, page, `viewer-${project.name}`, `/servers/${hallId(project.name)}`);
+  for (let count = 0; count < 5; count++) {
+    const live = page.waitForResponse((response) => response.url().endsWith(`${hallId(project.name)}/events`));
+    await page.reload();
+    expect((await live).status()).toBe(200);
+  }
+  await expect(page.getByText("The connection to the panel is lost")).toHaveCount(0);
+});

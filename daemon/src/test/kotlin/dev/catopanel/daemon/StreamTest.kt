@@ -186,16 +186,19 @@ class StreamTest {
     }
 
     @Test
-    fun `one session cannot hold any number of streams`() = panel.test {
+    fun `a session with too many streams loses its oldest, not the page just opened`() = panel.test {
         server(HALL)
         user("Astrid", servers = mapOf(HALL to setOf(Scope.SERVER_VIEW)))
         val astrid = signedIn("Astrid")
-        suspend fun nest(depth: Int) {
-            if (depth == 0) assertEquals("429 TOO_MANY_STREAMS", astrid.send("GET", "/servers/$HALL/events").code())
-            else astrid.stream("/servers/$HALL/events") { events, _ -> events.receive(); nest(depth - 1) }
+        suspend fun nest(depth: Int, use: suspend () -> Unit) {
+            if (depth == 0) use() else astrid.stream("/servers/$HALL/events") { events, _ -> events.receive(); nest(depth - 1, use) }
         }
-        nest(6)
-        // Closed ones no longer count.
-        runBlocking { withTimeout(5_000) { astrid.stream("/servers/$HALL/events") { events, _ -> events.receive() } } }
+        astrid.stream("/servers/$HALL/events") { oldest, oldestReader ->
+            oldest.receive()
+            nest(11) {
+                assertTrue(oldestReader.isActive)
+                nest(1) { withTimeout(5_000) { oldestReader.join() } }
+            }
+        }
     }
 }

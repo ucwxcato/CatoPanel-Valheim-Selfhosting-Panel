@@ -6,6 +6,7 @@ import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
+import java.nio.file.Path
 
 /** Each browser project gets its own people, because both run at once and change them. */
 fun main() {
@@ -17,7 +18,11 @@ fun main() {
             // Changed by the settings tests while others use the hall.
             val forge = if (project == "desktop") "desktopforge" else "phoneforge01"
             panel.server(forge, "The $project forge")
+            val store = if (project == "desktop") "desktopstore" else "phonestore01"
+            panel.server(store, "The $project store")
+            fillStore(panel.paths.servers.resolve(store))
             panel.user("owner-$project", setOf(Scope.ADMIN))
+            panel.user("reader-$project", servers = mapOf(store to RolePreset.VIEWER.scopes + setOf(Scope.SERVER_LISTS_VIEW, Scope.SERVER_FILES_VIEW)))
             panel.user("manager-$project", servers = mapOf(hall to RolePreset.OPERATOR.scopes + setOf(Scope.SERVER_USERS_VIEW, Scope.SERVER_USERS_MANAGE)))
             panel.user("viewer-$project", servers = mapOf(hall to RolePreset.VIEWER.scopes))
             panel.user("smith-$project", servers = mapOf(forge to RolePreset.MANAGER.scopes))
@@ -40,4 +45,16 @@ fun main() {
         ServerConfig(publicOrigin = System.getenv("E2E_ORIGIN") ?: "http://localhost:5173"), DatabaseConfig("unused"), WebConfig(System.getProperty("catopanel.web")), SecurityConfig("unused"),
     )
     embeddedServer(Netty, host = "127.0.0.1", port = 18420) { panel(config, panel.db, panel.services) }.start(wait = true)
+}
+
+/** Files for the players, configs and files tests. */
+private fun fillStore(root: Path) {
+    fun put(path: String, bytes: ByteArray) = root.resolve(path).also { Files.createDirectories(it.parent) }.let { Files.write(it, bytes) }
+    put("game/BepInEx/config/BepInEx.cfg", Files.readAllBytes(Path.of(System.getProperty("catopanel.fixtures"), "configs/BepInEx.cfg")))
+    put("game/BepInEx/config/notes.txt", "first line\nsecond line\nthird line\n".toByteArray())
+    put("game/BepInEx/config/raids/a-file.json", "{}\n".toByteArray())
+    put("game/BepInEx/plugins/Example/Example.dll", byteArrayOf(0x4D, 0x5A, 0, 1, 2))
+    put("save/worlds_local/Midgard.fwl", byteArrayOf(1, 0, 2))
+    put("save/adminlist.txt", "// List admin players ID  ONE per line\nSteam_76561190000000001\nastrid\n".toByteArray())
+    put("save/bannedlist.txt", "// List banned players ID  ONE per line\nV_000000009\n".toByteArray())
 }

@@ -1,6 +1,6 @@
 # CatoPanel: Development Plan
 
-> **Status:** M0 is done: results are in [evidence/m0/RESULTS.md](evidence/m0/RESULTS.md). M1 to M5 are built, except that CI has not run on GitHub yet. Files, mods and the installer are still to come.
+> **Status:** M0 is done: results are in [evidence/m0/RESULTS.md](evidence/m0/RESULTS.md). M1 to M6 are built, except that CI has not run on GitHub yet. SFTP, mods and the installer are still to come.
 >
 > **Purpose:** Let an owner and their invited sub-admins run modded or vanilla Valheim dedicated servers on one Linux host, without hand-editing launch commands.
 >
@@ -612,7 +612,7 @@ PufferPanel samples each server every 5 s and draws live CPU and memory graphs o
 | Known prefix with wrong case | Error with a suggested fix |
 | Other `Prefix_value` | Warn, allow. PlayStation and Switch formats are unconfirmed |
 | Text that is not an ID, such as a name | Warn: "This doesn't block anyone." The game writes whatever was typed when `ban` finds no matching name |
-| Duplicate | Treat bare and `Steam_` forms of one number as the same player. Removing a player removes both. Warn and collapse in the structured editor |
+| Duplicate | Treat bare and `Steam_` forms of one number as the same player. Removing a player removes both. Warn in the structured editor, and count one player |
 
 - Lines starting with `//` are comments; the game writes one as a header.
 - Preserve comments, blank lines, unknown lines, order and line endings. A one-row edit must be a one-line diff.
@@ -627,7 +627,7 @@ PufferPanel samples each server every 5 s and draws live CPU and memory graphs o
 
 - Lossless parser for `[Section]`, `key = value`, `##` descriptions, and `# Setting type`, `# Default value`, `# Acceptable values` comments.
 - Form view groups by section, using switches, selects and number inputs when metadata allows. Unknown syntax is preserved and editable in raw mode.
-- Structured save changes only the edited value's bytes. Invalid syntax in raw mode can be saved after a warning; the previous version is kept.
+- Structured save changes only the edited value's bytes. Raw mode saves whatever was typed; the previous version is kept.
 - Mods can rewrite configs on exit. If the server is running, warn, and re-check the hash after the next stop.
 - Keep the last 10 versions per file, 1 MB each, in the database. This is edit undo, not a backup system.
 
@@ -638,7 +638,7 @@ One class, `SafeRoot`, does every read and write in server directories. The `val
 1. Accept only relative paths. Reject NUL, `..`, absolute paths, backslashes, empty segments and overlong names.
 2. Walk from an opened root with `SecureDirectoryStream` and `NOFOLLOW_LINKS` for every segment. Fail closed if the platform does not provide it.
 3. Open regular files only. Refuse symlinks, FIFOs, devices and files with more than one hard link.
-4. Write to a random temp file in the same directory, preserve mode, `fsync`, re-check the expected hash, atomically rename, then `fsync` the directory.
+4. Write to a random temp file in the private `staging` folder, where no mod can reach it, preserve mode, `fsync`, re-check the expected hash, atomically rename, then `fsync` the directory. `staging` must be on the same file system as the servers.
 5. Report "changed on disk" on any mismatch. Never fall back to a non-atomic copy.
 
 There is a small gap between the final hash check and the rename in which the game could write. Keep the displaced version in history so nothing is unrecoverable.
@@ -656,6 +656,8 @@ The file browser and SFTP share one policy class, `FilePolicy`, on top of `SafeR
 
 - **Why the last row:** a changed file there can run as code. Without this rule, `server.files.edit` would be a hidden code-execution right.
 - The type list is an allowlist. Also refuse ELF, PE and `#!` content in config folders without `server.mods.manage`. Apply the check to the final name and content, so uploading `x.txt` and renaming it to `x.dll` fails.
+- The file browser refuses to fill an empty permitted list (`LOCKS_OUT`). Only the Players page can ask whether to lock everyone else out.
+- A refused try to bring in or change code is written to the activity log.
 - A move, copy or rename needs permission on both the source and the target. Deleting a folder needs permission for everything inside it.
 - `server.files.view` can expose secrets in mod configs, such as webhook URLs. The grant screen says so.
 - Changing files under `plugins` or `patchers` sets *Restart required* and runs the mod reconcile, which shows new files as **Untracked**.
@@ -665,13 +667,15 @@ The file browser and SFTP share one policy class, `FilePolicy`, on top of `SafeR
 
 Reference: PufferPanel `Files.vue` at `4973934`.
 
-- **Browse:** breadcrumbs, name, size and modified time, sorted with folders first. Virtualise long lists.
+- **Browse:** breadcrumbs, name, size and modified time, sorted with folders first. Shows the first 300 entries, and all of them on request.
 - **Open and edit:** CodeMirror with line numbers, search, syntax colours and Ctrl+S. Text files up to 5 MB. Larger and binary files offer download only. Unknown encodings open read-only, so saving cannot damage them.
 - **Actions:** new file, new folder, upload several files (with drag and drop), download, rename, move and delete. Download a folder as a zip, and extract a zip through the archive checks in section 8.
 - **Save** sends the hash that was loaded. If the file changed on disk, show the three-way view, never a silent overwrite. Warn before leaving with unsaved edits.
 - `.cfg` files open in the form view, with a switch to plain text.
 - **Delete** asks once and names the item; a folder also shows its file count. There is no recycle bin, and the dialog says so.
-- **Upload** streams to a temp file in the target folder, then renames. It checks free disk space first and shows progress and cancel.
+- **Limits:** text 5 MB, upload 2 GB, archive to extract 256 MB, 50,000 entries for one folder action.
+- The editor lives in a shadow root. CodeMirror adds its styles to the page as `<style>` elements, which the content policy blocks; in a shadow root it uses style sheet objects, which are allowed.
+- **Upload** streams to a temp file in `staging`, then renames. It checks free disk space first and shows progress and cancel.
 - Without edit permission, the same screens are read-only with the reason shown.
 
 ### SFTP
@@ -862,7 +866,7 @@ Portable types only: text IDs, `BIGINT` epoch milliseconds, JSON as text. SQLite
 | `servers` | `id, display_name, desired_state, install_state, draft_revision, applied_revision?, created_at, deleted_at?` | |
 | `server_ports` | `port PK, server_id` | One row for each of `port` and `port + 1` |
 | `settings_revisions` | `server_id, revision, schema_version, settings_json, password_enc, author_id, created_at` | PK `(server_id, revision)`; immutable |
-| `launch_snapshots` | `id, server_id, revision, launch_hmac, redacted_json, mod_fingerprint, config_fingerprint, started_at` | |
+| `launch_snapshots` | `id, server_id, revision, launch_hmac, redacted_json, mod_fingerprint, config_fingerprint, started_at` |  `config_fingerprint` is a random mark that the panel renews when it changes configs, plugins or patchers. Not made from the files, because mods rewrite their configs while running |
 | `mods` | `id, server_id, package_key, namespace?, name, version?, source, archive_sha256, state, client_label, label_override?, installed_by, installed_at` | Unique `(server_id, package_key)` |
 | `mod_files` | `mod_id, path, sha256, size, kind` | PK `(mod_id, path)` |
 | `mod_dependencies` | `mod_id, package_key, min_version` | PK `(mod_id, package_key)` |
@@ -925,7 +929,8 @@ Base path `/api/v1`. JSON only, except uploads. Errors use `application/problem+
 | `PUT, DELETE /servers/{id}/settings/draft` | `server.settings.edit` | Save or discard. Needs `If-Match` |
 | `POST /servers/{id}/settings/{preview,apply}` | `server.settings.edit` | Section 5 |
 | `POST /servers/{id}/settings/reveal-password` | `server.secrets.view` | Audited, `no-store` |
-| `GET, PUT /servers/{id}/lists/{admin,permitted,banned}` | `server.lists.*` | Structured or raw body |
+| `GET /servers/{id}/lists` | `server.lists.view` | All three lists, because one player can be on several |
+| `PUT /servers/{id}/lists/{admin,permitted,banned}` | `server.lists.edit` | Add, remove or whole text. `confirmLockout` for the first permitted player |
 | `GET /servers/{id}/files?path=` | `server.files.view` | Listing |
 | `GET, PUT /servers/{id}/files/content?path=` | `server.files.*` | Editor; text up to 5 MB |
 | `POST /servers/{id}/files/upload?path=` | `server.files.edit` | Streamed; section 7 policy |
@@ -933,7 +938,8 @@ Base path `/api/v1`. JSON only, except uploads. Errors use `application/problem+
 | `POST /servers/{id}/files/{mkdir,move,delete,extract}` | `server.files.edit` | Section 7 policy |
 | `GET /servers/{id}/sftp` | `server.sftp` | Host, port, username, fingerprint, whether a password exists |
 | `POST, DELETE /servers/{id}/sftp/password` | `server.sftp` | Create needs a recent sign-in; returned once, `no-store` |
-| `GET /servers/{id}/files/versions?path=` | `server.files.view` | Edit history |
+| `GET /servers/{id}/files/count?path=` | `server.files.view` | What deleting a folder would delete |
+| `GET /servers/{id}/files/versions?path=`, `GET /servers/{id}/files/versions/{versionId}` | `server.files.view` | Edit history |
 | `GET, PUT /servers/{id}/configs?path=` | `server.files.*` | Parsed sections and entries |
 | `GET /servers/{id}/mods` | `server.mods.view` | |
 | `POST /servers/{id}/mods/plan` | `server.mods.manage` | Package ref or upload; returns plan and hash |
@@ -969,7 +975,7 @@ data: {"sample":{"at":1798070400000,"cpuPercent":63.4,"memoryBytes":3221225472,"
 
 - `server` holds the whole server (state, notices, players, current operation) after every change, and `servers` the whole list. So a reconnect needs no replay, and the page never merges partial updates.
 - The console resumes from `Last-Event-ID`, or from `after=` when the page opens a new stream itself; if that data has rotated away it sends `gap`.
-- Send a heartbeat comment every 15 s. Allow 6 streams per session.
+- Send a heartbeat comment every 15 s. Allow 12 streams per session; one more ends the oldest, because the panel only notices a closed page at the next write. Refusing the new one would leave a page that was reloaded twice without live data.
 - Console history and live lines share one stream, so the client never merges two sources.
 - Viewers read the shared buffer, so a slow client costs no memory and never blocks the tailer. It gets a `gap`.
 - A page in the background closes its streams and picks them up again when it is shown. Browsers allow only 6 connections per site without HTTP/2, so forgotten tabs would otherwise block the panel.
@@ -1350,12 +1356,12 @@ npm --prefix frontend run e2e -- settings.spec.ts
 
 ### M6: Safe files, lists and configs
 
-- [ ] `SafeRoot` with adversarial tests, including a concurrent symlink-swap test on Linux.
-- [ ] Lossless list and `.cfg` parsers with round-trip and fuzz tests.
-- [ ] `FilePolicy` with a table-driven test of every area, scope and operation, including rename tricks.
-- [ ] Players and config editors; conflict view; edit history.
-- [ ] File browser: edit, create, upload, download, rename, move, delete, folder zip and extract.
-- [ ] **Accept:** untouched files round-trip byte-for-byte; no test can read or write outside a root; killing the daemon mid-write never leaves a partial file.
+- [x] `SafeRoot` with adversarial tests, including a concurrent symlink-swap test on Linux.
+- [x] Lossless list and `.cfg` parsers with round-trip and fuzz tests.
+- [x] `FilePolicy` with a table-driven test of every area, scope and operation, including rename tricks.
+- [x] Players and config editors; conflict view; edit history.
+- [x] File browser: edit, create, upload, download, rename, move, delete, folder zip and extract.
+- [x] **Accept:** untouched files round-trip byte-for-byte; no test can read or write outside a root; killing the daemon mid-write never leaves a partial file. Results: [evidence/m6/RESULTS.md](evidence/m6/RESULTS.md).
 
 ```bash
 ./gradlew :core:test --tests '*lists*' --tests '*cfg*'

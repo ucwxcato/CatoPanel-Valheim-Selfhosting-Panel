@@ -16,6 +16,7 @@ import dev.catopanel.daemon.PanelJson
 import dev.catopanel.daemon.db.LaunchSnapshots
 import dev.catopanel.daemon.db.Mods
 import dev.catopanel.daemon.db.Operations
+import dev.catopanel.daemon.db.PanelState
 import dev.catopanel.daemon.db.ServerPorts
 import dev.catopanel.daemon.db.Servers
 import dev.catopanel.daemon.db.SettingsRevisions
@@ -32,6 +33,8 @@ import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.update
+import java.util.UUID
 
 const val PACK_KEY = "${BepInExPack.NAMESPACE}-${BepInExPack.NAME}"
 
@@ -56,8 +59,8 @@ class ServerRecord(
 @Serializable
 class StartRecord(val command: String, val build: String?)
 
-/** What the server was last started with. [launchHmac] and [mods] tell whether that is still the same. */
-class LastStart(val launchHmac: String, val mods: String, val build: String?)
+/** What the server was last started with. The first three tell whether that is still the same. */
+class LastStart(val launchHmac: String, val mods: String, val files: String, val build: String?)
 
 /** Call inside a transaction. */
 fun loadRecord(serverId: String, key: PanelKey): ServerRecord? {
@@ -69,7 +72,7 @@ fun loadRecord(serverId: String, key: PanelKey): ServerRecord? {
         row[Servers.draftRevision], row[Servers.appliedRevision], loadSettings(serverId, revision, key)?.settings,
         Mods.selectAll().where { (Mods.serverId eq serverId) and (Mods.packageKey eq PACK_KEY) }.singleOrNull()?.get(Mods.version),
         LaunchSnapshots.selectAll().where { LaunchSnapshots.serverId eq serverId }.orderBy(LaunchSnapshots.startedAt, SortOrder.DESC).limit(1)
-            .singleOrNull()?.let { LastStart(it[LaunchSnapshots.launchHmac], it[LaunchSnapshots.modFingerprint], PanelJson.decodeFromString<StartRecord>(it[LaunchSnapshots.redactedJson]).build) },
+            .singleOrNull()?.let { LastStart(it[LaunchSnapshots.launchHmac], it[LaunchSnapshots.modFingerprint], it[LaunchSnapshots.configFingerprint], PanelJson.decodeFromString<StartRecord>(it[LaunchSnapshots.redactedJson]).build) },
         Operations.selectAll().where { Operations.serverId eq serverId }.orderBy(Operations.startedAt, SortOrder.DESC).limit(5)
             .map(Operation::of).let { latest -> latest.firstOrNull { it.finishedAt == null } ?: latest.firstOrNull() },
     )
@@ -95,6 +98,21 @@ fun portsOfOthers(serverId: String): Set<Int> = ServerPorts.selectAll().where { 
 fun modFingerprint(serverId: String): String = sha256Hex(
     Mods.selectAll().where { Mods.serverId eq serverId }.map { "${it[Mods.packageKey]} ${it[Mods.version]} ${it[Mods.state]}" }.sorted().joinToString("\n"),
 )
+
+/**
+ * Call inside a transaction. Changes when someone changes configs or mod files through the panel. Not taken from the
+ * files themselves, because mods rewrite their own configs all the time.
+ */
+fun fileStamp(serverId: String): String = PanelState.selectAll().where { PanelState.key eq "files:$serverId" }.singleOrNull()?.get(PanelState.value).orEmpty()
+
+/** Call inside a transaction. */
+fun renewFileStamp(serverId: String) {
+    val stamp = UUID.randomUUID().toString()
+    if (PanelState.update({ PanelState.key eq "files:$serverId" }) { it[value] = stamp } == 0) PanelState.insert {
+        it[key] = "files:$serverId"
+        it[value] = stamp
+    }
+}
 
 fun HostSystem.serversRoot() = paths.servers.toString().replace('\\', '/')
 

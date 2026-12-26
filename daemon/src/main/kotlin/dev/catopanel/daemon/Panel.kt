@@ -5,6 +5,7 @@ import dev.catopanel.daemon.http.Api
 import dev.catopanel.daemon.http.Streams
 import dev.catopanel.daemon.http.accessRoutes
 import dev.catopanel.daemon.http.authRoutes
+import dev.catopanel.daemon.http.fileRoutes
 import dev.catopanel.daemon.http.healthRoutes
 import dev.catopanel.daemon.http.installProblems
 import dev.catopanel.daemon.http.installSecurityHeaders
@@ -15,10 +16,12 @@ import dev.catopanel.daemon.security.Clock
 import dev.catopanel.daemon.security.PanelKey
 import dev.catopanel.daemon.security.PasswordHasher
 import dev.catopanel.daemon.security.RateLimiter
+import dev.catopanel.daemon.servers.FileService
 import dev.catopanel.daemon.servers.HostSystem
 import dev.catopanel.daemon.servers.Lifecycle
 import dev.catopanel.daemon.servers.Monitor
 import dev.catopanel.daemon.servers.Pace
+import dev.catopanel.daemon.servers.PlayerListService
 import dev.catopanel.daemon.servers.SettingsService
 import dev.catopanel.daemon.service.AccessService
 import dev.catopanel.daemon.service.AuthService
@@ -65,6 +68,8 @@ class Services(
     val monitor = Monitor(database, key, host, clock, pace)
     val lifecycle = Lifecycle(database, key, clock, host, monitor, scope)
     val settings = SettingsService(database, key, clock, host, monitor)
+    val files = FileService(database, clock, host, monitor)
+    val lists = PlayerListService(database, files)
     val streams = Streams()
 
     /** Starts watching the servers. The web side can answer before this has finished. */
@@ -99,6 +104,7 @@ fun Application.panel(config: PanelConfig, database: PanelDatabase, services: Se
             accessRoutes(api, services)
             serverRoutes(api, services)
             settingsRoutes(api, services.settings)
+            fileRoutes(api, services.files, services.lists)
         }
         webApp(Path.of(config.web.root))
     }

@@ -8,6 +8,8 @@ import { useEvents } from "../app/live";
 import { can, useMe } from "../app/session";
 import { TwoFactorHint } from "../app/Shell";
 import { Console } from "../console/Console";
+import { Files } from "../files/Files";
+import { Players } from "../players/Players";
 import { Settings } from "../settings/Settings";
 import { Button } from "../ui/Button";
 import { Knot } from "../ui/Knot";
@@ -59,6 +61,8 @@ function Live({ server, tab }: { server: ServerDetail; tab: string | undefined }
   const [dock, setDock] = useState<HTMLElement | null>(null);
   const tabs = [
     ...(can(me, "server.settings.view", id) ? [["settings", "Settings"] as const] : []),
+    ...(can(me, "server.lists.view", id) ? [["players", "Players"] as const] : []),
+    ...(can(me, "server.files.view", id) ? [["files", "Files"] as const] : []),
     ...(can(me, "server.users.view", id) ? [["access", "Access"] as const] : []),
   ];
   if (tab !== undefined && !tabs.some(([name]) => name === tab)) return <Navigate to={`/servers/${id}`} replace />;
@@ -87,7 +91,11 @@ function Live({ server, tab }: { server: ServerDetail; tab: string | undefined }
       <div className="page">
         {!connected && <Notice kind="warning">The connection to the panel is lost, so this page may be out of date. The game server is not affected. Trying again.</Notice>}
         <TwoFactorHint />
-        {tab === "access" ? <Access serverId={id} /> : tab === "settings" ? <Settings server={server} dock={dock} /> : <Overview server={server} />}
+        {tab === "access" && <Access serverId={id} />}
+        {tab === "settings" && <Settings server={server} dock={dock} />}
+        {tab === "players" && <Players serverId={id} />}
+        {tab === "files" && <Files server={server} />}
+        {tab === undefined && <Overview server={server} />}
       </div>
       <div className="dock">
         <div ref={setDock} />

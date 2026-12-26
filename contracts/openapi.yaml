@@ -19,6 +19,7 @@ tags:
   - name: access
   - name: servers
   - name: settings
+  - name: files
   - name: streams
 
 paths:
@@ -888,6 +889,404 @@ paths:
               schema: { type: string }
         "401": { $ref: "#/components/responses/Problem" }
         "429": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/lists:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    get:
+      operationId: getLists
+      tags: [files]
+      x-scope: server.lists.view
+      responses:
+        "200":
+          description: Admins, permitted and banned players.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlayerLists" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/lists/{list}:
+    parameters:
+      - $ref: "#/components/parameters/ServerId"
+      - name: list
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/ListKind" }
+    put:
+      operationId: changeList
+      tags: [files]
+      x-scope: server.lists.edit
+      description: |
+        Adds or removes one player, or replaces the whole text. `If-Match` holds the `hash` the edit is based on.
+        The first permitted player locks everyone else out, so that needs `confirmLockout`, or the answer is 409 with `LOCKS_OUT`.
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                add: { type: string, maxLength: 200 }
+                remove: { type: string, maxLength: 200 }
+                text: { type: string }
+                confirmLockout: { type: boolean }
+      responses:
+        "200":
+          description: The lists as they are now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlayerLists" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "428": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/files:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    get:
+      operationId: listFiles
+      tags: [files]
+      x-scope: server.files.view
+      parameters:
+        - { name: path, in: query, required: false, description: Without it the top folders., schema: { type: string } }
+      responses:
+        "200":
+          description: What is in the folder.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Folder" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/files/content:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    get:
+      operationId: readFile
+      tags: [files]
+      x-scope: server.files.view
+      parameters:
+        - $ref: "#/components/parameters/FilePath"
+      responses:
+        "200":
+          description: The file. The text is missing if it cannot be edited here.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FileContent" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: writeFile
+      tags: [files]
+      x-scope: server.files.edit
+      description: |
+        `If-Match` holds the `hash` the edit is based on, or `none` for a new file. If the file is another one by now, the answer is 409 with `CHANGED_ON_DISK`.
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+        - $ref: "#/components/parameters/FilePath"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [text]
+              properties:
+                text: { type: string }
+      responses:
+        "200":
+          description: The file as it is now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FileContent" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "428": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/files/count:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    get:
+      operationId: countFiles
+      tags: [files]
+      x-scope: server.files.view
+      parameters:
+        - $ref: "#/components/parameters/FilePath"
+      responses:
+        "200":
+          description: How much is in a folder.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FileCount" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/files/upload:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    post:
+      operationId: uploadFile
+      tags: [files]
+      x-scope: server.files.edit
+      description: |
+        The body is the file. Without `replace`, a file that is there already gives 409 with `EXISTS`.
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+        - $ref: "#/components/parameters/FilePath"
+        - { name: replace, in: query, required: false, schema: { type: boolean } }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream: {}
+      responses:
+        "204": { description: Uploaded. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/files/download:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    get:
+      operationId: downloadFile
+      tags: [files]
+      x-scope: server.files.view
+      description: |
+        A folder comes as a zip, without links and without files the caller may not read.
+      parameters:
+        - $ref: "#/components/parameters/FilePath"
+      responses:
+        "200":
+          description: The file.
+          content:
+            application/octet-stream: {}
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/files/mkdir:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    post:
+      operationId: makeFolder
+      tags: [files]
+      x-scope: server.files.edit
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [path]
+              properties:
+                path: { type: string, minLength: 1, maxLength: 1024 }
+      responses:
+        "204": { description: Made. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/files/move:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    post:
+      operationId: moveFile
+      tags: [files]
+      x-scope: server.files.edit
+      description: |
+        Never replaces anything.
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [from, to]
+              properties:
+                from: { type: string, minLength: 1, maxLength: 1024 }
+                to: { type: string, minLength: 1, maxLength: 1024 }
+      responses:
+        "204": { description: Moved. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/files/delete:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    post:
+      operationId: deleteFile
+      tags: [files]
+      x-scope: server.files.edit
+      description: |
+        Also deletes what is in a folder. There is no way back.
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [path]
+              properties:
+                path: { type: string, minLength: 1, maxLength: 1024 }
+      responses:
+        "204": { description: Deleted. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/files/extract:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    post:
+      operationId: extractArchive
+      tags: [files]
+      x-scope: server.files.edit
+      description: |
+        Unpacks a zip that is on the server into a folder. Everything is checked first, and nothing is replaced.
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [path, to]
+              properties:
+                path: { type: string, minLength: 1, maxLength: 1024 }
+                to: { type: string, minLength: 1, maxLength: 1024 }
+      responses:
+        "204": { description: Unpacked. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/files/versions:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    get:
+      operationId: fileVersions
+      tags: [files]
+      x-scope: server.files.view
+      parameters:
+        - $ref: "#/components/parameters/FilePath"
+      responses:
+        "200":
+          description: Earlier texts of this file that the panel replaced, newest first.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FileVersions" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/files/versions/{versionId}:
+    parameters:
+      - $ref: "#/components/parameters/ServerId"
+      - { name: versionId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: fileVersion
+      tags: [files]
+      x-scope: server.files.view
+      responses:
+        "200":
+          description: One earlier text.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FileVersionText" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/configs:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    get:
+      operationId: readConfig
+      tags: [files]
+      x-scope: server.files.view
+      parameters:
+        - $ref: "#/components/parameters/FilePath"
+      responses:
+        "200":
+          description: A BepInEx config file as settings.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConfigFile" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: changeConfig
+      tags: [files]
+      x-scope: server.files.edit
+      description: |
+        Changes only the values given. `If-Match` holds the `hash` the edit is based on.
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+        - $ref: "#/components/parameters/FilePath"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [changes]
+              properties:
+                changes:
+                  type: array
+                  minItems: 1
+                  maxItems: 1000
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [section, key, value]
+                    properties:
+                      section: { type: string }
+                      key: { type: string }
+                      value: { type: string }
+      responses:
+        "200":
+          description: The file as it is now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConfigFile" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "428": { $ref: "#/components/responses/Problem" }
 
 components:
   securitySchemes:
@@ -913,6 +1312,12 @@ components:
       name: X-CSRF-Token
       in: header
       required: true
+      schema: { type: string }
+    FilePath:
+      name: path
+      in: query
+      required: true
+      description: From the server's folder, with `/`. Starts with `game`, `save` or `mods-disabled`.
       schema: { type: string }
     IdempotencyKey:
       name: Idempotency-Key
@@ -1273,6 +1678,119 @@ components:
       properties:
         password: { type: string }
         draftPassword: { type: string }
+    ListKind: { type: string, enum: [admin, permitted, banned] }
+    PlayerLists:
+      type: object
+      additionalProperties: false
+      required: [lists]
+      properties:
+        lists: { type: array, items: { $ref: "#/components/schemas/PlayerList" } }
+    PlayerList:
+      type: object
+      additionalProperties: false
+      required: [kind, hash, entries]
+      properties:
+        kind: { $ref: "#/components/schemas/ListKind" }
+        hash: { type: string, description: "`none` if there is no file yet." }
+        text: { type: string, description: Missing if the file is not text. It cannot be changed here then. }
+        entries:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, spaced, duplicate, alsoOn]
+            properties:
+              id: { type: string }
+              problem: { type: string, enum: [EMPTY, NOT_ONE_ENTRY, WRONG_CASE, BAD_NUMBER, BARE_STEAM, UNKNOWN_PLATFORM, NOT_AN_ID] }
+              spaced: { type: boolean, description: "Spaces around the ID, so the game never matches it." }
+              duplicate: { type: boolean }
+              alsoOn: { type: array, items: { $ref: "#/components/schemas/ListKind" } }
+    Folder:
+      type: object
+      additionalProperties: false
+      required: [path, entries, freeBytes]
+      properties:
+        path: { type: string }
+        entries: { type: array, items: { $ref: "#/components/schemas/FileEntry" } }
+        addBlocked: { type: string, description: "Why no text file can be added here. Missing if it can." }
+        freeBytes: { type: integer }
+    FileEntry:
+      type: object
+      additionalProperties: false
+      required: [name, kind, size, modifiedAt]
+      properties:
+        name: { type: string }
+        kind: { type: string, enum: [FILE, FOLDER, SPECIAL], description: "SPECIAL is a link or something else the panel does not open." }
+        size: { type: integer }
+        modifiedAt: { type: integer }
+        changeBlocked: { type: string, description: "Why it cannot be changed. Missing if it can." }
+    FileContent:
+      type: object
+      additionalProperties: false
+      required: [path, hash, size, modifiedAt]
+      properties:
+        path: { type: string }
+        hash: { type: string }
+        size: { type: integer }
+        modifiedAt: { type: integer }
+        text: { type: string }
+        noText: { type: string, enum: [TOO_LARGE, NOT_TEXT] }
+        changeBlocked: { type: string }
+    FileCount:
+      type: object
+      additionalProperties: false
+      required: [files, folders, bytes]
+      properties:
+        files: { type: integer }
+        folders: { type: integer }
+        bytes: { type: integer }
+    FileVersions:
+      type: object
+      additionalProperties: false
+      required: [versions]
+      properties:
+        versions:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, replacedAt, size]
+            properties:
+              id: { type: string }
+              replacedAt: { type: integer }
+              replacedBy: { type: string }
+              size: { type: integer }
+    FileVersionText:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text: { type: string }
+    ConfigFile:
+      type: object
+      additionalProperties: false
+      required: [path, hash, entries]
+      properties:
+        path: { type: string }
+        hash: { type: string }
+        changeBlocked: { type: string }
+        entries:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [section, key, value, description, options, several]
+            properties:
+              section: { type: string }
+              key: { type: string }
+              value: { type: string }
+              description: { type: string }
+              type: { type: string }
+              default: { type: string }
+              options: { type: array, items: { type: string } }
+              several: { type: boolean, description: "Several options at once, separated by commas." }
+              min: { type: string }
+              max: { type: string }
     CreateServer:
       type: object
       additionalProperties: false

@@ -30,3 +30,6 @@ export const hallId = (project: string) => (project === "desktop" ? "desktophall
 export async function noSidewaysScroll(page: Page): Promise<void> {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 }
+
+/** Has files, configs and player lists. */
+export const storeId = (project: string) => (project === "desktop" ? "desktopstore" : "phonestore01");

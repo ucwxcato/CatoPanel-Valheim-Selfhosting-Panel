@@ -1,8 +1,13 @@
 package dev.catopanel.testkit
 
+import dev.catopanel.host.fs.ChangedOnDisk
+import dev.catopanel.host.fs.Expect
 import dev.catopanel.host.fs.FileInfo
+import dev.catopanel.host.fs.FileRefused
+import dev.catopanel.host.fs.Listed
 import dev.catopanel.host.fs.ServerFiles
 import dev.catopanel.host.fs.deleteTree
+import java.io.OutputStream
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
@@ -25,9 +30,27 @@ class PlainFiles(servers: Path, id: String) : ServerFiles {
     override fun names(folder: String): List<String> =
         at(folder).takeIf { it.exists() }?.let { path -> Files.list(path).use { all -> all.map { it.name }.sorted().toList() } }.orEmpty()
 
-    override fun read(path: String, maxBytes: Int): ByteArray? = at(path).takeIf { it.exists() }?.readBytes()
+    override fun list(folder: String): List<Listed>? =
+        if (!at(folder).isDirectory()) null
+        else names(folder).map { name -> Listed(name, info("$folder/$name").takeUnless { Files.isSymbolicLink(at("$folder/$name")) }) }
+
+    override fun read(path: String, maxBytes: Int): ByteArray? = file(path)?.readBytes()?.also { if (it.size > maxBytes) throw FileRefused("This file is too large.") }
+    override fun copyTo(path: String, out: OutputStream): Boolean = file(path)?.let { Files.copy(it, out) } != null
+    private fun file(path: String) = at(path).takeIf { it.exists() }?.also { if (it.isDirectory()) throw FileRefused("This is a folder.") }
     override fun makeFolder(path: String) { Files.createDirectories(at(path)) }
-    override fun moveIn(prepared: Path, path: String) {
+    override fun move(from: String, to: String) {
+        if (to.startsWith("$from/")) throw FileRefused("A folder cannot be moved into itself.")
+        if (!at(from).exists() || !at(to).parent.exists()) throw FileRefused("The file or folder is not there any more.")
+        if (at(to).exists()) throw ChangedOnDisk()
+        Files.move(at(from), at(to))
+    }
+    override fun moveIn(prepared: Path, path: String, expect: Expect) {
+        if (at(path).isDirectory()) throw FileRefused("This is a folder.")
+        when (expect) {
+            Expect.Anything -> {}
+            Expect.Nothing -> if (at(path).exists()) throw ChangedOnDisk()
+            is Expect.Content -> if (file(path)?.readBytes()?.let(ServerFiles::sha256) != expect.sha256) throw ChangedOnDisk()
+        }
         Files.createDirectories(at(path).parent)
         Files.move(prepared, at(path), REPLACE_EXISTING)
     }

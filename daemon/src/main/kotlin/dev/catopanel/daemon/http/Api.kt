@@ -53,22 +53,23 @@ val RouteRuleKey = AttributeKey<RouteRule>("RouteRule")
 class ApiCall(val call: ApplicationCall, val client: Client, private val signedIn: Actor?) {
     val actor: Actor get() = checkNotNull(signedIn) { "This route has no signed-in user" }
     fun path(name: String): String = checkNotNull(call.parameters[name])
+    fun query(name: String): String = call.request.queryParameters[name] ?: throw badRequest()
 
     suspend inline fun <reified T : Any> respond(value: T) = call.respond(value)
     suspend fun done() = call.respond(HttpStatusCode.NoContent)
 
     /** Strict: unknown or missing fields are an error. Small limit, since uploads have their own route. */
-    suspend inline fun <reified T> body(): T = PanelJson.runCatching { decodeFromString(serializer<T>(), text()) }.getOrElse {
+    suspend inline fun <reified T> body(maxBytes: Int = MAX_BODY): T = PanelJson.runCatching { decodeFromString(serializer<T>(), text(maxBytes)) }.getOrElse {
         // Its message can quote the body, which may hold a password.
         if (it is SerializationException || it is IllegalArgumentException) throw badRequest() else throw it
     }
 
-    suspend fun text(): String {
+    suspend fun text(maxBytes: Int): String {
         if (!call.request.contentType().match(ContentType.Application.Json)) {
             throw ProblemException(HttpStatusCode.UnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "This content type is not supported.")
         }
-        val bytes = call.receiveChannel().readBuffer(MAX_BODY + 1L).readByteArray()
-        if (bytes.size > MAX_BODY) throw ProblemException(HttpStatusCode.PayloadTooLarge, "TOO_LARGE", "The request is too large.")
+        val bytes = call.receiveChannel().readBuffer(maxBytes + 1L).readByteArray()
+        if (bytes.size > maxBytes) throw ProblemException(HttpStatusCode.PayloadTooLarge, "TOO_LARGE", "The request is too large.")
         return bytes.decodeToString()
     }
 
@@ -85,7 +86,7 @@ class ApiCall(val call: ApplicationCall, val client: Client, private val signedI
         Cookie(SESSION_COOKIE, value, maxAge = maxAge, path = "/", secure = true, httpOnly = true, extensions = mapOf("SameSite" to "Strict")),
     )
 
-    private companion object { const val MAX_BODY = 64 * 1024 }
+    companion object { const val MAX_BODY = 64 * 1024 }
 }
 
 class Api(private val config: ServerConfig, private val services: Services) {

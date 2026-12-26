@@ -7,6 +7,7 @@ import io.ktor.server.response.header
 import io.ktor.server.response.respondBytesWriter
 import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.writeStringUtf8
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -28,22 +29,23 @@ class EventStream(val channel: ByteWriteChannel) {
     }
 }
 
-/** Limits how many streams one session can hold open. */
-class Streams(private val perSession: Int = 6, private val heartbeatMs: Long = 15_000) {
-    private val open = HashMap<String, Int>()
+/**
+ * Limits how many streams one session can hold open. One too many ends the oldest, because that is often a page
+ * that is gone: the panel only finds out when it next writes to it. Refusing the new one would leave whoever
+ * reloads a page twice without live data.
+ */
+class Streams(private val perSession: Int = 12, private val heartbeatMs: Long = 15_000) {
+    private val open = HashMap<String, ArrayDeque<Job>>()
 
     /** [guard] runs the stream and ends it when the user may no longer see it. */
     suspend fun respond(api: ApiCall, guard: suspend (Actor, suspend () -> Unit) -> Unit, block: suspend EventStream.() -> Unit) {
-        val session = api.actor.sessionHash
-        val allowed = synchronized(open) { ((open[session] ?: 0) < perSession).also { if (it) open.merge(session, 1, Int::plus) } }
-        if (!allowed) throw ProblemException(io.ktor.http.HttpStatusCode.TooManyRequests, "TOO_MANY_STREAMS", "Too many tabs are open. Close one and reload.", retryAfterSeconds = 15)
-        try {
-            // Otherwise nginx collects the events and sends them late.
-            api.call.response.header("X-Accel-Buffering", "no")
-            api.call.respondBytesWriter(ContentType.Text.EventStream) {
-                val stream = EventStream(this)
-                guard(api.actor) {
-                    coroutineScope {
+        // Otherwise nginx collects the events and sends them late.
+        api.call.response.header("X-Accel-Buffering", "no")
+        api.call.respondBytesWriter(ContentType.Text.EventStream) {
+            val stream = EventStream(this)
+            guard(api.actor) {
+                coroutineScope {
+                    val following = launch {
                         val beat = launch {
                             while (true) {
                                 stream.write(":\n\n")
@@ -53,10 +55,25 @@ class Streams(private val perSession: Int = 6, private val heartbeatMs: Long = 1
                         stream.block()
                         beat.cancel()
                     }
+                    add(api.actor.sessionHash, following)
                 }
             }
-        } finally {
-            synchronized(open) { open.computeIfPresent(session) { _, count -> (count - 1).takeIf { it > 0 } } }
+        }
+    }
+
+    private fun add(session: String, stream: Job) {
+        val tooMany = synchronized(open) {
+            val streams = open.getOrPut(session) { ArrayDeque() }
+            streams.addLast(stream)
+            if (streams.size > perSession) streams.removeFirst() else null
+        }
+        tooMany?.cancel()
+        stream.invokeOnCompletion {
+            synchronized(open) {
+                val streams = open[session]
+                streams?.remove(stream)
+                if (streams?.isEmpty() == true) open -= session
+            }
         }
     }
 }

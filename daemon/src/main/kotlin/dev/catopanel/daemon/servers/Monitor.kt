@@ -130,10 +130,10 @@ class Monitor(private val db: PanelDatabase, private val key: PanelKey, private 
 
     /** Call after changing anything about the server in the database or on disk. */
     suspend fun reload(runtime: ServerRuntime) = withContext(Dispatchers.IO) {
-        val (record, mods) = db.query { loadRecord(runtime.id, key) to modFingerprint(runtime.id) }
+        val (record, mods, files) = db.query { Triple(loadRecord(runtime.id, key), modFingerprint(runtime.id), fileStamp(runtime.id)) }
         if (record == null) throw notFound()
         runtime.changedSinceStart = record.lastStart?.let { last ->
-            last.mods != mods || record.settings?.let { host.specOf(runtime.id, it) }?.let { key.hmac(it.sha256) } != last.launchHmac
+            last.mods != mods || last.files != files || record.settings?.let { host.specOf(runtime.id, it) }?.let { key.hmac(it.sha256) } != last.launchHmac
         } == true
         runtime.record = record
         runtime.operation = record.lastOperation

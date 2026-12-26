@@ -2,6 +2,8 @@ package dev.catopanel.host
 
 import dev.catopanel.core.lifecycle.UnitActivity
 import dev.catopanel.core.lifecycle.UnitStatus
+import dev.catopanel.host.fs.ChangedOnDisk
+import dev.catopanel.host.fs.Expect
 import dev.catopanel.host.fs.FileRefused
 import dev.catopanel.host.fs.SafeRoot
 import dev.catopanel.host.fs.ServerFiles
@@ -23,6 +25,8 @@ import org.junit.jupiter.api.condition.OS
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.FileTime
+import java.nio.file.attribute.PosixFilePermissions
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
@@ -134,9 +138,71 @@ class HostTest {
         assertNull(files.read("game/none", 10))
         assertNull(files.info("nowhere/at/all"))
         refused { files.read("game/a/b/c.txt", 2) }
+        assertEquals("new", java.io.ByteArrayOutputStream().also { assertTrue(files.copyTo("game/a/b/c.txt", it)) }.toString())
         files.delete("game/a")
         files.delete("game/a")
         assertNull(files.info("game/a"))
+    }
+
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    fun `replaces a file only if it is the expected one, and keeps its mode`() {
+        val files = safeRoot()
+        val file = dir.resolve("servers/$ID/game/a.cfg")
+        files.moveIn(prepared("one"), "game/a.cfg", Expect.Nothing)
+        assertThrows(ChangedOnDisk::class.java) { files.moveIn(prepared("two"), "game/a.cfg", Expect.Nothing) }
+        val one = Expect.Content(ServerFiles.sha256("one".toByteArray()))
+        Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-rw-r--"))
+        val future = System.currentTimeMillis() / 1000 * 1000 + 60_000
+        Files.setLastModifiedTime(file, FileTime.fromMillis(future))
+        files.moveIn(prepared("two"), "game/a.cfg", one)
+        assertEquals("rw-rw-r--", PosixFilePermissions.toString(Files.getPosixFilePermissions(file)))
+        assertTrue(files.info("game/a.cfg")!!.modifiedAt > future, "the game looks only at newer files")
+        assertThrows(ChangedOnDisk::class.java) { files.moveIn(prepared("three"), "game/a.cfg", one) }
+        assertThrows(ChangedOnDisk::class.java) { files.moveIn(prepared("three"), "game/none.cfg", one) }
+        assertEquals("two", file.readText())
+        refused { files.moveIn(prepared("x"), "game") }
+    }
+
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    fun `lists and renames`() {
+        val files = safeRoot()
+        files.moveIn(prepared("hello"), "game/b/file")
+        files.makeFolder("game/a")
+        Files.createSymbolicLink(dir.resolve("servers/$ID/game/link"), outside)
+        assertEquals(listOf("a" to true, "b" to true, "link" to null), files.list("game")!!.map { it.name to it.info?.folder })
+        assertNull(files.list("game/none"))
+        files.move("game/b", "game/a/c")
+        assertEquals("hello", files.read("game/a/c/file", 10)!!.decodeToString())
+        refused { files.move("game/a", "game/a/c/d") }
+        refused { files.move("game/none", "game/x") }
+        refused { files.move("game/link", "game/x") }
+        refused { files.move("game/a/c/file", "game/link/file") }
+        refused { files.move("game/a/c/file", "game/none/file") }
+        files.moveIn(prepared("other"), "game/other")
+        assertThrows(ChangedOnDisk::class.java) { files.move("game/other", "game/a/c/file") }
+        assertEquals(1, Files.list(outside).use { it.count() })
+    }
+
+    /** Cuts the panel off at any point of a write, as a crash or a full disk would. */
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    fun `a write that is cut off leaves the old or the new file, never a part`() {
+        val files = safeRoot()
+        files.moveIn(prepared("0".repeat(3_000_000)), "game/a.cfg")
+        val file = dir.resolve("servers/$ID/game/a.cfg")
+        val program = listOf(ProcessHandle.current().info().command().get(), "-cp", System.getProperty("java.class.path"), "dev.catopanel.host.EndlessWriterKt", dir.toString())
+        repeat(15) { round ->
+            val writer = ProcessBuilder(program).redirectErrorStream(true).start()
+            writer.inputStream.read() // It has begun.
+            Thread.sleep(20L + 13 * round)
+            writer.destroyForcibly().waitFor()
+            val content = file.readText()
+            assertEquals(3_000_000, content.length)
+            assertEquals(1, content.toSet().size)
+            assertEquals(listOf("a.cfg"), files.names("game"))
+        }
     }
 
     @Test

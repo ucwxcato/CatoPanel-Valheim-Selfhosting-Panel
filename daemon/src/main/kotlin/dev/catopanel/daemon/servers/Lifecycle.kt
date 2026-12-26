@@ -438,6 +438,7 @@ class Lifecycle(
         val record = checkNotNull(runtime.record)
         db.query {
             val mods = modFingerprint(runtime.id)
+            val files = fileStamp(runtime.id)
             LaunchSnapshots.insert {
                 it[id] = UUID.randomUUID().toString()
                 it[serverId] = runtime.id
@@ -445,7 +446,7 @@ class Lifecycle(
                 it[launchHmac] = key.hmac(spec.sha256)
                 it[redactedJson] = PanelJson.encodeToString(StartRecord(spec.redactedCommand(), runtime.gameBuild))
                 it[modFingerprint] = mods
-                it[configFingerprint] = "" // Filled in once the panel can edit configs (M6).
+                it[configFingerprint] = files
                 it[startedAt] = clock.now()
             }
         }

@@ -67,5 +67,6 @@ tasks.register<JavaExec>("e2eServer") {
     classpath = sourceSets.test.get().runtimeClasspath
     mainClass = "dev.catopanel.daemon.E2eServerKt"
     systemProperty("catopanel.web", rootProject.file("frontend/dist").path)
+    systemProperty("catopanel.fixtures", rootProject.file("contracts/fixtures").path)
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
 }

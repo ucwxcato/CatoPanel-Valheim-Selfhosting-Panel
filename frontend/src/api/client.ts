@@ -17,6 +17,10 @@ export type StatsUpdate = Schemas["StatsUpdate"];
 export type ServerSettings = Schemas["ServerSettings"];
 export type SettingsView = Schemas["SettingsView"];
 export type SettingsPreview = Schemas["SettingsPreview"];
+export type PlayerList = Schemas["PlayerList"];
+export type FileEntry = Schemas["FileEntry"];
+export type FileContent = Schemas["FileContent"];
+export type ConfigFile = Schemas["ConfigFile"];
 export type ConsoleLines = Schemas["ConsoleLines"];
 
 export class ProblemError extends Error {
@@ -67,4 +71,27 @@ export async function unwrap<T>(call: Promise<{ data?: T; error?: unknown; respo
   }
   if (!result.response.ok) throw new ProblemError(toProblem(result.error));
   return result.data as T;
+}
+
+/** Sends one file. Not with fetch, which cannot say how far an upload is. */
+export function upload(serverId: string, path: string, file: File, replace: boolean, onProgress: (part: number) => void, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("POST", `/api/v1/servers/${encodeURIComponent(serverId)}/files/upload?path=${encodeURIComponent(path)}&replace=${replace}`);
+    request.setRequestHeader("Content-Type", "application/octet-stream");
+    request.setRequestHeader("X-CSRF-Token", csrfToken);
+    request.upload.addEventListener("progress", (event) => { if (event.lengthComputable) onProgress(event.loaded / event.total); });
+    request.addEventListener("load", () => {
+      if (request.status < 300) return resolve();
+      try {
+        reject(new ProblemError(toProblem(JSON.parse(request.responseText))));
+      } catch {
+        reject(new ProblemError(toProblem(null)));
+      }
+    });
+    request.addEventListener("error", () => reject(new ProblemError(toProblem(null))));
+    request.addEventListener("abort", () => reject(new ProblemError(toProblem(null))));
+    signal.addEventListener("abort", () => request.abort());
+    request.send(file);
+  });
 }

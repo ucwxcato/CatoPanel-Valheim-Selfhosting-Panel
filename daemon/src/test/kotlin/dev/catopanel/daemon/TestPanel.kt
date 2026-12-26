@@ -154,7 +154,7 @@ class Browser(private val panel: TestPanel) {
     var cookie: String? = null
     var csrf: String? = null
 
-    suspend fun send(method: String, path: String, body: String? = null, headers: Map<String, String?> = emptyMap()): HttpResponse {
+    suspend fun send(method: String, path: String, body: Any? = null, headers: Map<String, String?> = emptyMap()): HttpResponse {
         // Time passes between requests, as it does in reality. Otherwise "the latest" would mean nothing.
         panel.now++
         val all = mapOf("Origin" to ORIGIN, "X-CSRF-Token" to csrf, "Cookie" to cookie?.let { "$SESSION_COOKIE=$it" }) + headers
@@ -162,7 +162,7 @@ class Browser(private val panel: TestPanel) {
             this.method = HttpMethod.parse(method)
             for ((name, value) in all) if (value != null) header(name, value)
             if (body != null) {
-                header("Content-Type", "application/json")
+                header("Content-Type", if (body is ByteArray) "application/octet-stream" else "application/json")
                 setBody(body)
             }
         }
