@@ -2,7 +2,6 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes } from "react-router";
 import { InvitePage } from "./access/InvitePage";
 import { People } from "./access/People";
-import { ServerPage } from "./access/ServerPage";
 import { Account } from "./account/Account";
 import { toProblem } from "./api/client";
 import { ToastProvider } from "./app/feedback";
@@ -10,6 +9,8 @@ import { queryClient, useSession } from "./app/session";
 import { Home, Page, Shell } from "./app/Shell";
 import { SignedIn } from "./app/SignedIn";
 import { SignIn } from "./app/SignIn";
+import { CreateServer } from "./server/CreateServer";
+import { ServerPage } from "./server/ServerPage";
 import { Button } from "./ui/Button";
 import { StateView } from "./ui/StateView";
 
@@ -22,7 +23,8 @@ export function App() {
             <Route path="/invite" element={<InvitePage />} />
             <Route element={<SignedInOnly />}>
               <Route index element={<Home />} />
-              <Route path="/servers/:serverId" element={<ServerPage />} />
+              <Route path="/servers/new" element={<CreateServer />} />
+              <Route path="/servers/:serverId/:tab?" element={<ServerPage />} />
               <Route path="/people" element={<People />} />
               <Route path="/account" element={<Account />} />
               <Route path="*" element={<Page title="Not found"><StateView kind="empty" title="There is no such page">Check the address, or choose a server from the list.</StateView></Page>} />

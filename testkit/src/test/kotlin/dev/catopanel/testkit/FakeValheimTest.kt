@@ -67,7 +67,8 @@ class FakeValheimTest {
         val stamp = Regex("""^\d\d/\d\d/\d{4} \d\d:\d\d:\d\d: """)
         val lines = log.readLines()
         assertTrue(lines.size >= 6)
-        for (line in lines) {
+        assertTrue(lines.first() in captured, lines.first())
+        for (line in lines.drop(1)) {
             assertTrue(stamp.containsMatchIn(line), line)
             val message = line.replace(stamp, "").substringBefore(" Total time")
             assertTrue(message in captured, "Not in any captured log: $message")

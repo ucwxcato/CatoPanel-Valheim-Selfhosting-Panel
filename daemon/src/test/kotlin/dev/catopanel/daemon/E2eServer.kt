@@ -22,9 +22,17 @@ fun main() {
         }
         panel.user("nobody")
     }
+    // What a mod or a player with a clever name could write.
+    Files.createDirectories(panel.paths.logs("desktophall1"))
+    panel.systemd.print("desktophall1", "\u001B[31mGot character ZDOID from <img src=x onerror=alert(1)>\u001B[0m : 1:1")
+    // Slow enough to see each state.
+    panel.systemd.readyAfterMs = 1_000
+    panel.systemd.stopTakesMs = 1_500
+    panel.systemd.installTakesMs = 2_000
+    panel.services.start()
     val config = PanelConfig(
         // Vite passes the browser's address on, so each test can come from its own and not share the sign-in limit.
-        ServerConfig(publicOrigin = "http://localhost:5173"), DatabaseConfig("unused"), WebConfig("missing"), SecurityConfig("unused"),
+        ServerConfig(publicOrigin = System.getenv("E2E_ORIGIN") ?: "http://localhost:5173"), DatabaseConfig("unused"), WebConfig(System.getProperty("catopanel.web")), SecurityConfig("unused"),
     )
     embeddedServer(Netty, host = "127.0.0.1", port = 18420) { panel(config, panel.db, panel.services) }.start(wait = true)
 }

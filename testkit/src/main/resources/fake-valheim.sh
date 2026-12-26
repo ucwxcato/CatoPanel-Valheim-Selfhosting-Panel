@@ -44,6 +44,7 @@ stop() {
 if [[ $FAKE_IGNORE_SIGINT == 1 ]]; then trap '' INT; else trap stop INT; fi
 trap stop TERM
 
+echo '[UnityMemory] Configuration Parameters - Can be set up in boot.config'
 say 'Valheim version: l-1.0.32 (network version 42)'
 if [[ $FAKE_SPAWN_CHILD == 1 ]]; then
   sleep 3600 &

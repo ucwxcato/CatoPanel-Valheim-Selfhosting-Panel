@@ -42,9 +42,6 @@ fun Route.accessRoutes(api: Api, services: Services) = with(api) {
         done()
     }
 
-    operation(HttpMethod.Get, "/servers", Need.Filtered(Scope.SERVER_VIEW)) { respond(access.servers(actor)) }
-    operation(HttpMethod.Get, "/servers/{serverId}", Need.Scopes(Scope.SERVER_VIEW)) { respond(access.server(path("serverId"))) }
-
     operation(HttpMethod.Get, "/servers/{serverId}/members", Need.Scopes(Scope.SERVER_USERS_VIEW)) {
         respond(access.members(actor, path("serverId")))
     }

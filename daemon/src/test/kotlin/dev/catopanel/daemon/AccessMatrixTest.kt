@@ -61,8 +61,7 @@ class AccessMatrixTest {
         }.toMap()
         for (route in built) assertEquals(contract["${route.method} ${route.path}"], "${route.need!!.label} recent=${route.recent}", "${route.method} ${route.path}")
 
-        val laterInM4 = setOf("POST /servers", "DELETE /servers/{serverId}") + listOf("start", "stop", "restart", "kill").map { "POST /servers/{serverId}/actions/$it" }
-        assertEquals(laterInM4, contract.keys - built.map { "${it.method} ${it.path}" }.toSet(), "in the contract but not built")
+        assertEquals(emptySet<String>(), contract.keys - built.map { "${it.method} ${it.path}" }.toSet(), "in the contract but not built")
     }
 
     @Test
@@ -75,6 +74,7 @@ class AccessMatrixTest {
     /** Calls a route with harmless input. What matters is only whether the caller got past the permission check. */
     private suspend fun Browser.attempt(route: Found): String {
         val path = route.path.replace("{serverId}", SERVER).replace(Regex("""\{\w+}"""), "nobody")
+        if (path.endsWith("/events") || path.endsWith("/stream")) return peek(path)
         return send(route.method, path, "{}".takeIf { route.method != "GET" }, mapOf("If-Match" to "x")).code().trim()
     }
 
@@ -97,8 +97,13 @@ class AccessMatrixTest {
                 val name = "${route.method} ${route.path}"
                 // server.view comes with any other permission on the server, so nothing can be "everything but view".
                 if (scope != Scope.SERVER_VIEW) assertEquals("403 FORBIDDEN", without.attempt(route), name)
-                assertFalse(only.attempt(route) in setOf("403 FORBIDDEN", "401 SIGNED_OUT"), "$name refused its own scope")
+                if ((route.need as Need.Scopes).scopes.size > 1) assertEquals("403 FORBIDDEN", only.attempt(route), "$name with half of what it needs")
+                else assertFalse(only.attempt(route) in setOf("403 FORBIDDEN", "401 SIGNED_OUT"), "$name refused its own scope")
             }
+        }
+        for ((index, route) in scoped.filter { (it.need as Need.Scopes).scopes.size > 1 }.withIndex()) {
+            user("both-$index", servers = mapOf(SERVER to (route.need as Need.Scopes).scopes.toSet()))
+            assertFalse(signedIn("both-$index").attempt(route).startsWith("403"), route.path)
         }
         assertTrue(audit().any { "DENIED" in it }, "refusals are recorded")
     }

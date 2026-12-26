@@ -18,6 +18,7 @@ tags:
   - name: auth
   - name: access
   - name: servers
+  - name: streams
 
 paths:
   /auth/login:
@@ -537,6 +538,26 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+  /servers/defaults:
+    get:
+      operationId: getServerDefaults
+      tags: [servers]
+      x-scope: servers.create
+      responses:
+        "200":
+          description: What the form for a new server needs.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [port, neededDiskBytes]
+                properties:
+                  port: { type: integer, description: The first port that is free together with the next one. }
+                  neededDiskBytes: { type: integer, format: int64 }
+                  freeDiskBytes: { type: integer, format: int64 }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
   /servers/{serverId}:
     parameters: [{ $ref: "#/components/parameters/ServerId" }]
     get:
@@ -548,7 +569,7 @@ paths:
           description: The server.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/ServerSummary" }
+              schema: { $ref: "#/components/schemas/ServerDetail" }
         "401": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
     delete:
@@ -618,6 +639,130 @@ paths:
       x-scope: server.kill
       parameters: *actionParameters
       responses: *actionResponses
+
+  /servers/{serverId}/install:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    post:
+      operationId: installServer
+      tags: [servers]
+      x-scope: server.install
+      description: Needs a stopped server.
+      parameters: *actionParameters
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [mode]
+              properties:
+                mode:
+                  type: string
+                  enum: [update, repair, pack]
+                  description: |
+                    `update` gets the newest game files. `repair` also forgets Steam's own record first.
+                    `pack` only installs the newest BepInEx pack.
+      responses:
+        "202":
+          description: Accepted.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Operation" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/install/vanilla:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    post:
+      operationId: useVanilla
+      tags: [servers]
+      x-scope: server.settings.edit
+      description: Runs the server without mods from now on, for when the BepInEx pack cannot be installed.
+      parameters: [{ $ref: "#/components/parameters/Csrf" }]
+      responses:
+        "204": { description: Changed. The server can be started. }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/stats:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    get:
+      operationId: getStats
+      tags: [servers]
+      x-scope: server.view
+      responses:
+        "200":
+          description: Up to one hour of samples, oldest first.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Stats" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/events:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    get:
+      operationId: streamServer
+      tags: [streams]
+      x-scope: server.view
+      description: |
+        `server` events hold a whole ServerDetail: one at once, then one after each change. So a new
+        connection never has to catch up. `stats` events hold one StatsUpdate, every 5 seconds.
+      responses: &streamResponses
+        "200":
+          description: Server-sent events. A comment every 15 seconds shows that the stream is alive.
+          content:
+            text/event-stream:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/console/stream:
+    parameters:
+      - $ref: "#/components/parameters/ServerId"
+      - name: source
+        in: query
+        required: false
+        schema: { type: string, enum: [server, steamcmd], default: server }
+      - name: Last-Event-ID
+        in: header
+        required: false
+        description: The cursor of the last line received. Browsers send it by themselves when they reconnect.
+        schema: { type: string }
+      - name: after
+        in: query
+        required: false
+        description: The same, for a page that opens a new stream itself. The header wins.
+        schema: { type: string }
+    get:
+      operationId: streamConsole
+      tags: [streams]
+      x-scope: server.console.view
+      description: |
+        `lines` events hold a ConsoleLines: first the kept history, then new lines, in one unbroken
+        order. The event ID is the cursor of its last line. A `gap` event says that lines are missing
+        before what follows.
+      responses: *streamResponses
+  /events:
+    get:
+      operationId: streamPanel
+      tags: [streams]
+      x-scope: session
+      description: |
+        `servers` events hold all ServerSummary objects the user can see: once at first, then after each
+        change. An `access` event says that the user's own permissions changed.
+      responses:
+        "200":
+          description: Server-sent events.
+          content:
+            text/event-stream:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
 
 components:
   securitySchemes:
@@ -815,7 +960,7 @@ components:
     EpochMillis: { type: integer, format: int64, minimum: 0 }
     ServerState:
       type: string
-      enum: [NOT_INSTALLED, INSTALLING, STOPPED, STARTING, RUNNING, STOPPING, BACKOFF, CRASHED, UNKNOWN]
+      enum: [NOT_INSTALLED, INSTALLING, INSTALL_FAILED, STOPPED, STARTING, RUNNING, STOPPING, BACKOFF, CRASHED, UNKNOWN]
     ServerSummary:
       type: object
       additionalProperties: false
@@ -825,6 +970,103 @@ components:
         name: { type: string }
         state: { $ref: "#/components/schemas/ServerState" }
         createdAt: { $ref: "#/components/schemas/EpochMillis" }
+    ServerNotice:
+      type: string
+      description: Something to tell the user that the state alone does not say.
+      enum: [READINESS_UNKNOWN, STOPPED_UNEXPECTEDLY, UNSAFE_STOP, LAUNCH_FILE_DAMAGED, FILES_IN_USE, CROSSPLAY_LIBRARY_MISSING, PACK_MISSING, GAME_UPDATED]
+    ServerDetail:
+      type: object
+      additionalProperties: false
+      description: World, port, runner and crossplay are absent if the saved settings cannot be read.
+      required: [id, name, state, createdAt, desired, notices, restarts, players]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        state: { $ref: "#/components/schemas/ServerState" }
+        createdAt: { $ref: "#/components/schemas/EpochMillis" }
+        desired: { type: string, enum: [RUNNING, STOPPED], description: What was last asked for. }
+        notices: { type: array, items: { $ref: "#/components/schemas/ServerNotice" } }
+        startedAt: { $ref: "#/components/schemas/EpochMillis" }
+        restarts: { type: integer, minimum: 0, description: How often it came back by itself after a crash. }
+        runner: { type: string, enum: [VANILLA, BEPINEX] }
+        world: { type: string }
+        port: { type: integer }
+        crossplay: { type: boolean }
+        joinCode: { type: string, description: Only while a crossplay server runs. }
+        gameVersion: { type: string }
+        gameBuild: { type: string, description: Steam's build number of the installed game. }
+        packVersion: { type: string, description: The installed BepInEx pack. }
+        lastSaveAt: { $ref: "#/components/schemas/EpochMillis" }
+        players: { $ref: "#/components/schemas/PlayersOnline" }
+        operation: { $ref: "#/components/schemas/Operation" }
+    PlayersOnline:
+      type: object
+      additionalProperties: false
+      description: Worked out from the log, so an estimate.
+      properties:
+        count: { type: integer, minimum: 0, description: Absent when the log did not show it. }
+        players:
+          type: array
+          description: Absent when it is unclear who left.
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, since]
+            properties:
+              name: { type: string }
+              since: { $ref: "#/components/schemas/EpochMillis" }
+    Sample:
+      type: object
+      additionalProperties: false
+      description: Values are absent, not 0, when the server did not run or could not be read.
+      required: [at]
+      properties:
+        at: { $ref: "#/components/schemas/EpochMillis" }
+        cpuPercent: { type: number, minimum: 0, description: 100 is one full core. }
+        memoryBytes: { type: integer, format: int64, minimum: 0, description: What the server itself uses. }
+        cgroupMemoryBytes: { type: integer, format: int64, minimum: 0, description: Also counts cached files. }
+    HostStats:
+      type: object
+      additionalProperties: false
+      required: [cores, load, memoryTotal, memoryAvailable, diskTotal, diskFree]
+      properties:
+        cores: { type: integer, minimum: 1 }
+        load: { type: number }
+        memoryTotal: { type: integer, format: int64 }
+        memoryAvailable: { type: integer, format: int64 }
+        diskTotal: { type: integer, format: int64 }
+        diskFree: { type: integer, format: int64 }
+    Stats:
+      type: object
+      additionalProperties: false
+      required: [intervalMs, samples]
+      properties:
+        intervalMs: { type: integer }
+        samples: { type: array, items: { $ref: "#/components/schemas/Sample" } }
+        host: { $ref: "#/components/schemas/HostStats" }
+    StatsUpdate:
+      type: object
+      additionalProperties: false
+      required: [sample]
+      properties:
+        sample: { $ref: "#/components/schemas/Sample" }
+        host: { $ref: "#/components/schemas/HostStats" }
+    ConsoleLine:
+      type: object
+      additionalProperties: false
+      required: [cursor, at, source, level, text]
+      properties:
+        cursor: { type: string }
+        at: { $ref: "#/components/schemas/EpochMillis" }
+        source: { type: string, enum: [server, steamcmd, panel] }
+        level: { type: string, enum: [INFO, WARNING, ERROR] }
+        text: { type: string, description: Plain text that may hold ANSI colour codes. Never HTML. }
+    ConsoleLines:
+      type: object
+      additionalProperties: false
+      required: [lines]
+      properties:
+        lines: { type: array, items: { $ref: "#/components/schemas/ConsoleLine" } }
     CreateServer:
       type: object
       additionalProperties: false
@@ -845,8 +1087,11 @@ components:
       required: [id, kind, state, startedAt]
       properties:
         id: { type: string }
-        kind: { type: string, enum: [INSTALL, START, STOP, RESTART, KILL] }
+        kind: { type: string, enum: [INSTALL, START, STOP, RESTART, KILL, DELETE] }
         state: { type: string, enum: [ACTIVE, SUCCEEDED, FAILED, NEEDS_ATTENTION] }
-        phase: { type: string }
+        phase: { type: string, enum: [GAME, PACK, FINISH, STOPPING, STARTING] }
+        step: { type: string, description: "SteamCMD's own word for what it does, such as downloading." }
+        percent: { type: number, minimum: 0, maximum: 100 }
+        message: { type: string, description: "Plain sentence for the user, for example why it failed." }
         startedAt: { $ref: "#/components/schemas/EpochMillis" }
         finishedAt: { $ref: "#/components/schemas/EpochMillis" }

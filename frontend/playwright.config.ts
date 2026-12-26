@@ -1,10 +1,15 @@
 import { defineConfig, devices } from "@playwright/test";
 
+// The built files, served by the panel itself with its real security headers, instead of the development server.
+const built = !!process.env["E2E_BUILT"];
+const baseURL = built ? "http://localhost:18420" : "http://localhost:5173";
+
 export default defineConfig({
   testDir: "e2e",
+  ...(built && { testIgnore: "components.spec.ts" }),
   forbidOnly: !!process.env["CI"],
   reporter: "list",
-  use: { baseURL: "http://localhost:5173" },
+  use: { baseURL },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
     { name: "phone", use: { ...devices["Desktop Chrome"], viewport: { width: 360, height: 740 }, hasTouch: true } },
@@ -16,7 +21,8 @@ export default defineConfig({
       cwd: "..",
       url: "http://127.0.0.1:18420/readyz",
       timeout: 180_000,
+      env: { E2E_ORIGIN: baseURL },
     },
-    { command: "npm run dev", url: "http://localhost:5173", env: { PANEL_URL: "http://127.0.0.1:18420" } },
+    ...(built ? [] : [{ command: "npm run dev", url: "http://localhost:5173", env: { PANEL_URL: "http://127.0.0.1:18420" } }]),
   ],
 });

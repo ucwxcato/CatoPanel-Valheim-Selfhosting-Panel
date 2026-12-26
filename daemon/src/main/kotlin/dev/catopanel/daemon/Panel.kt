@@ -2,16 +2,22 @@ package dev.catopanel.daemon
 
 import dev.catopanel.daemon.db.PanelDatabase
 import dev.catopanel.daemon.http.Api
+import dev.catopanel.daemon.http.Streams
 import dev.catopanel.daemon.http.accessRoutes
 import dev.catopanel.daemon.http.authRoutes
 import dev.catopanel.daemon.http.healthRoutes
 import dev.catopanel.daemon.http.installProblems
 import dev.catopanel.daemon.http.installSecurityHeaders
+import dev.catopanel.daemon.http.serverRoutes
 import dev.catopanel.daemon.http.webApp
 import dev.catopanel.daemon.security.Clock
 import dev.catopanel.daemon.security.PanelKey
 import dev.catopanel.daemon.security.PasswordHasher
 import dev.catopanel.daemon.security.RateLimiter
+import dev.catopanel.daemon.servers.HostSystem
+import dev.catopanel.daemon.servers.Lifecycle
+import dev.catopanel.daemon.servers.Monitor
+import dev.catopanel.daemon.servers.Pace
 import dev.catopanel.daemon.service.AccessService
 import dev.catopanel.daemon.service.AuthService
 import dev.catopanel.daemon.service.InviteService
@@ -27,9 +33,16 @@ import io.ktor.server.request.httpMethod
 import io.ktor.server.request.path
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
-import kotlinx.serialization.json.Json
 import java.nio.file.Path
 import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 
 val PanelJson = Json { encodeDefaults = true; explicitNulls = false }
 
@@ -37,13 +50,28 @@ val PanelJson = Json { encodeDefaults = true; explicitNulls = false }
 class Services(
     database: PanelDatabase,
     key: PanelKey,
+    host: HostSystem,
     hasher: PasswordHasher = PasswordHasher(),
     clock: Clock = Clock(),
-) {
+    pace: Pace = Pace(),
+) : AutoCloseable {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val auth = AuthService(database, key, hasher, clock)
     val access = AccessService(database, clock)
     val invites = InviteService(database, auth, hasher, clock)
     val requests = RateLimiter(300, 60_000, clock)
+    val monitor = Monitor(database, key, host, clock, pace)
+    val lifecycle = Lifecycle(database, key, clock, host, monitor, scope)
+    val streams = Streams()
+
+    /** Starts watching the servers. The web side can answer before this has finished. */
+    fun start() {
+        monitor.start(scope)
+        scope.launch { lifecycle.resume() }
+    }
+
+    /** Waits until no work touches the database any more. */
+    override fun close() = runBlocking { checkNotNull(scope.coroutineContext[Job]).cancelAndJoin() }
 }
 
 fun Application.panel(config: PanelConfig, database: PanelDatabase, services: Services) {
@@ -66,6 +94,7 @@ fun Application.panel(config: PanelConfig, database: PanelDatabase, services: Se
             val api = Api(config.server, services)
             authRoutes(api, services.auth)
             accessRoutes(api, services)
+            serverRoutes(api, services)
         }
         webApp(Path.of(config.web.root))
     }

@@ -426,6 +426,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/servers/defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getServerDefaults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/servers/{serverId}": {
         parameters: {
             query?: never;
@@ -510,6 +526,134 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["killServer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/servers/{serverId}/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Needs a stopped server. */
+        post: operations["installServer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/servers/{serverId}/install/vanilla": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Runs the server without mods from now on, for when the BepInEx pack cannot be installed. */
+        post: operations["useVanilla"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/servers/{serverId}/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        get: operations["getStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/servers/{serverId}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * @description `server` events hold a whole ServerDetail: one at once, then one after each change. So a new
+         *     connection never has to catch up. `stats` events hold one StatsUpdate, every 5 seconds.
+         */
+        get: operations["streamServer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/servers/{serverId}/console/stream": {
+        parameters: {
+            query?: {
+                source?: "server" | "steamcmd";
+                /** @description The same, for a page that opens a new stream itself. The header wins. */
+                after?: string;
+            };
+            header?: {
+                /** @description The cursor of the last line received. Browsers send it by themselves when they reconnect. */
+                "Last-Event-ID"?: string;
+            };
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * @description `lines` events hold a ConsoleLines: first the kept history, then new lines, in one unbroken
+         *     order. The event ID is the cursor of its last line. A `gap` event says that lines are missing
+         *     before what follows.
+         */
+        get: operations["streamConsole"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description `servers` events hold all ServerSummary objects the user can see: once at first, then after each
+         *     change. An `access` event says that the user's own permissions changed.
+         */
+        get: operations["streamPanel"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -617,12 +761,108 @@ export interface components {
         /** Format: int64 */
         EpochMillis: number;
         /** @enum {string} */
-        ServerState: "NOT_INSTALLED" | "INSTALLING" | "STOPPED" | "STARTING" | "RUNNING" | "STOPPING" | "BACKOFF" | "CRASHED" | "UNKNOWN";
+        ServerState: "NOT_INSTALLED" | "INSTALLING" | "INSTALL_FAILED" | "STOPPED" | "STARTING" | "RUNNING" | "STOPPING" | "BACKOFF" | "CRASHED" | "UNKNOWN";
         ServerSummary: {
             id: string;
             name: string;
             state: components["schemas"]["ServerState"];
             createdAt: components["schemas"]["EpochMillis"];
+        };
+        /**
+         * @description Something to tell the user that the state alone does not say.
+         * @enum {string}
+         */
+        ServerNotice: "READINESS_UNKNOWN" | "STOPPED_UNEXPECTEDLY" | "UNSAFE_STOP" | "LAUNCH_FILE_DAMAGED" | "FILES_IN_USE" | "CROSSPLAY_LIBRARY_MISSING" | "PACK_MISSING" | "GAME_UPDATED";
+        /** @description World, port, runner and crossplay are absent if the saved settings cannot be read. */
+        ServerDetail: {
+            id: string;
+            name: string;
+            state: components["schemas"]["ServerState"];
+            createdAt: components["schemas"]["EpochMillis"];
+            /**
+             * @description What was last asked for.
+             * @enum {string}
+             */
+            desired: "RUNNING" | "STOPPED";
+            notices: components["schemas"]["ServerNotice"][];
+            startedAt?: components["schemas"]["EpochMillis"];
+            /** @description How often it came back by itself after a crash. */
+            restarts: number;
+            /** @enum {string} */
+            runner?: "VANILLA" | "BEPINEX";
+            world?: string;
+            port?: number;
+            crossplay?: boolean;
+            /** @description Only while a crossplay server runs. */
+            joinCode?: string;
+            gameVersion?: string;
+            /** @description Steam's build number of the installed game. */
+            gameBuild?: string;
+            /** @description The installed BepInEx pack. */
+            packVersion?: string;
+            lastSaveAt?: components["schemas"]["EpochMillis"];
+            players: components["schemas"]["PlayersOnline"];
+            operation?: components["schemas"]["Operation"];
+        };
+        /** @description Worked out from the log, so an estimate. */
+        PlayersOnline: {
+            /** @description Absent when the log did not show it. */
+            count?: number;
+            /** @description Absent when it is unclear who left. */
+            players?: {
+                name: string;
+                since: components["schemas"]["EpochMillis"];
+            }[];
+        };
+        /** @description Values are absent, not 0, when the server did not run or could not be read. */
+        Sample: {
+            at: components["schemas"]["EpochMillis"];
+            /** @description 100 is one full core. */
+            cpuPercent?: number;
+            /**
+             * Format: int64
+             * @description What the server itself uses.
+             */
+            memoryBytes?: number;
+            /**
+             * Format: int64
+             * @description Also counts cached files.
+             */
+            cgroupMemoryBytes?: number;
+        };
+        HostStats: {
+            cores: number;
+            load: number;
+            /** Format: int64 */
+            memoryTotal: number;
+            /** Format: int64 */
+            memoryAvailable: number;
+            /** Format: int64 */
+            diskTotal: number;
+            /** Format: int64 */
+            diskFree: number;
+        };
+        Stats: {
+            intervalMs: number;
+            samples: components["schemas"]["Sample"][];
+            host?: components["schemas"]["HostStats"];
+        };
+        StatsUpdate: {
+            sample: components["schemas"]["Sample"];
+            host?: components["schemas"]["HostStats"];
+        };
+        ConsoleLine: {
+            cursor: string;
+            at: components["schemas"]["EpochMillis"];
+            /** @enum {string} */
+            source: "server" | "steamcmd" | "panel";
+            /** @enum {string} */
+            level: "INFO" | "WARNING" | "ERROR";
+            /** @description Plain text that may hold ANSI colour codes. Never HTML. */
+            text: string;
+        };
+        ConsoleLines: {
+            lines: components["schemas"]["ConsoleLine"][];
         };
         CreateServer: {
             name: string;
@@ -640,10 +880,16 @@ export interface components {
         Operation: {
             id: string;
             /** @enum {string} */
-            kind: "INSTALL" | "START" | "STOP" | "RESTART" | "KILL";
+            kind: "INSTALL" | "START" | "STOP" | "RESTART" | "KILL" | "DELETE";
             /** @enum {string} */
             state: "ACTIVE" | "SUCCEEDED" | "FAILED" | "NEEDS_ATTENTION";
-            phase?: string;
+            /** @enum {string} */
+            phase?: "GAME" | "PACK" | "FINISH" | "STOPPING" | "STARTING";
+            /** @description SteamCMD's own word for what it does, such as downloading. */
+            step?: string;
+            percent?: number;
+            /** @description Plain sentence for the user, for example why it failed. */
+            message?: string;
             startedAt: components["schemas"]["EpochMillis"];
             finishedAt?: components["schemas"]["EpochMillis"];
         };
@@ -1444,6 +1690,35 @@ export interface operations {
             409: components["responses"]["Problem"];
         };
     };
+    getServerDefaults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the form for a new server needs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description The first port that is free together with the next one. */
+                        port: number;
+                        /** Format: int64 */
+                        neededDiskBytes: number;
+                        /** Format: int64 */
+                        freeDiskBytes?: number;
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
     getServer: {
         parameters: {
             query?: never;
@@ -1461,7 +1736,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ServerSummary"];
+                    "application/json": components["schemas"]["ServerDetail"];
                 };
             };
             401: components["responses"]["Problem"];
@@ -1620,6 +1895,178 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+        };
+    };
+    installServer: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["Csrf"];
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description `update` gets the newest game files. `repair` also forgets Steam's own record first.
+                     *     `pack` only installs the newest BepInEx pack.
+                     * @enum {string}
+                     */
+                    mode: "update" | "repair" | "pack";
+                };
+            };
+        };
+        responses: {
+            /** @description Accepted. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    useVanilla: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": components["parameters"]["Csrf"];
+            };
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Changed. The server can be started. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    getStats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to one hour of samples, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Stats"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    streamServer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Server-sent events. A comment every 15 seconds shows that the stream is alive. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    streamConsole: {
+        parameters: {
+            query?: {
+                source?: "server" | "steamcmd";
+                /** @description The same, for a page that opens a new stream itself. The header wins. */
+                after?: string;
+            };
+            header?: {
+                /** @description The cursor of the last line received. Browsers send it by themselves when they reconnect. */
+                "Last-Event-ID"?: string;
+            };
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Server-sent events. A comment every 15 seconds shows that the stream is alive. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    streamPanel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Server-sent events. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            401: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
         };
     };
 }

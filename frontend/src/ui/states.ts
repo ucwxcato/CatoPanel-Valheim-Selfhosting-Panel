@@ -14,6 +14,7 @@ const DIAMOND = "M6 0l6 6-6 6-6-6z";
 export const SERVER_STATES: Record<ServerState, { word: string; tone: Tone; shape: string }> = {
   NOT_INSTALLED: { word: "Not installed", tone: "muted", shape: SQUARE },
   INSTALLING: { word: "Installing", tone: "frost", shape: UP },
+  INSTALL_FAILED: { word: "Install failed", tone: "ember", shape: CROSS },
   STOPPED: { word: "Stopped", tone: "muted", shape: SQUARE },
   STARTING: { word: "Starting", tone: "frost", shape: UP },
   RUNNING: { word: "Running", tone: "moss", shape: CIRCLE },

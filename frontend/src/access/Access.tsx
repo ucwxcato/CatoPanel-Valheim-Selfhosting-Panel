@@ -1,59 +1,19 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useParams } from "react-router";
 import { api, csrf, toProblem, unwrap, type Invite, type Member, type Scope } from "../api/client";
-import { FormProblem, useForm, useRecentSignIn, useTitle, useToast } from "../app/feedback";
+import { FormProblem, useForm, useRecentSignIn, useToast } from "../app/feedback";
 import { can, useMe } from "../app/session";
-import { TwoFactorHint } from "../app/Shell";
 import { Button } from "../ui/Button";
 import { CopyField } from "../ui/CopyField";
 import { Dialog } from "../ui/Dialog";
-import { Knot } from "../ui/Knot";
-import { ServerStateMark } from "../ui/ServerStateMark";
 import { StateView } from "../ui/StateView";
-import { SERVER_STATES } from "../ui/states";
 import { TextField } from "../ui/TextField";
 import { roleName, type Preset } from "./scopes";
 import { ScopeForm } from "./ScopeForm";
 
-export function ServerPage() {
-  const { serverId = "" } = useParams();
-  const me = useMe();
-  const server = useQuery({ queryKey: ["server", serverId], queryFn: () => unwrap(api.GET("/servers/{serverId}", { params: { path: { serverId } } })) });
-  useTitle(server.data?.name ?? "Server");
-  if (server.isPending) return <div className="page"><StateView kind="loading" title="Loading the server" /></div>;
-  if (server.isError) {
-    const problem = toProblem(server.error);
-    return (
-      <div className="page">
-        {problem.status === 404
-          ? <StateView kind="denied" title="You can't open this server">It was deleted, or your access was removed.</StateView>
-          : <StateView kind="error" title="The server did not load" action={<Button onClick={() => void server.refetch()}>Try again</Button>}>{problem.title}</StateView>}
-      </div>
-    );
-  }
-  return (
-    <>
-      <header className="lintel">
-        <Knot tone={SERVER_STATES[server.data.state].tone} />
-        <div className="head">
-          <h1 className="font-display text-3xl">{server.data.name}</h1>
-          <ServerStateMark state={server.data.state} />
-        </div>
-      </header>
-      <div className="page">
-        <TwoFactorHint />
-        {can(me, "server.users.view", serverId)
-          ? <Access key={serverId} serverId={serverId} />
-          : <StateView kind="empty" title="Nothing to show yet">You have access to this server. Its console and controls are not built yet.</StateView>}
-      </div>
-    </>
-  );
-}
-
 type Editing = { kind: "invite" } | { kind: "member"; member: Member } | { kind: "withdraw"; invite: Invite };
 
-function Access({ serverId }: { serverId: string }) {
+export function Access({ serverId }: { serverId: string }) {
   const me = useMe();
   const manage = can(me, "server.users.manage", serverId);
   const path = { params: { path: { serverId } } };

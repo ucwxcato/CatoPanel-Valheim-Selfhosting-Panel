@@ -41,7 +41,7 @@ Stop test servers and build daemons as soon as a test is done, then run `wsl --t
 | `deploy/` | systemd units, polkit rule, launchers, proxy examples, installer |
 | `testkit/` | Fake Valheim server and fake supervisor |
 
-`host/` is empty until M4. `core/` has `launch/` and `access/` so far.
+`daemon/servers/` runs the servers: `Lifecycle` (operations), `Monitor` (live state), `ConsoleLog` (shared log buffer). `testkit/linux/` installs the working tree on `cato-test`.
 
 ## Commands
 
@@ -54,12 +54,13 @@ npm --prefix frontend ci
 npm --prefix frontend run check          # types, lint, unit tests
 npm --prefix frontend run build
 npm --prefix frontend run e2e            # browser tests; starts its own panel with made-up people
+npm --prefix frontend run e2e:built      # the same on the built files, with the real security headers
 npm --prefix frontend run api:generate   # after changing openapi.yaml
 ./gradlew resolveAll --write-locks       # after changing a library version
 ./gradlew :daemon:run --args="--config dev.yaml"
 ./gradlew :core:test -PupdateGoldens     # rewrites expected launch files; review the diff
 bash deploy/bin/test-cato-launch.sh      # Linux only
-sudo ./gradlew :host:linuxTest           # cato-test only
+sudo ./gradlew :daemon:linuxTest         # cato-test only; replaces the CatoPanel installed there
 ```
 
 Use `gradlew.bat` on Windows. Milestone-specific commands are in DEVPLAN section 14.

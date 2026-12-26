@@ -15,6 +15,10 @@ data class PanelConfig(
     val database: DatabaseConfig,
     val web: WebConfig,
     val security: SecurityConfig,
+    val paths: PathsConfig = PathsConfig(),
+    val limits: LimitsConfig = LimitsConfig(),
+    val retention: RetentionConfig = RetentionConfig(),
+    val thunderstore: ThunderstoreConfig = ThunderstoreConfig(),
 )
 
 @Serializable
@@ -38,6 +42,19 @@ data class WebConfig(val root: String)
 /** [keyFile] encrypts stored secrets. It is not in the database, so a leaked database alone does not reveal them. */
 @Serializable
 data class SecurityConfig(val keyFile: String)
+
+/** The units in `deploy/` have these paths written in them, so changing them only makes sense for development. */
+@Serializable
+data class PathsConfig(val root: String = "/srv/catopanel", val logs: String = "/var/log/catopanel")
+
+@Serializable
+data class LimitsConfig(val minFreeDiskGb: Int = 5)
+
+@Serializable
+data class RetentionConfig(val consoleRotations: Int = 5)
+
+@Serializable
+data class ThunderstoreConfig(val enabled: Boolean = true)
 
 class ConfigException(message: String) : Exception(message)
 
@@ -64,6 +81,8 @@ fun validate(config: PanelConfig) {
     if (!plain || (origin.scheme != "https" && !(local && origin.scheme == "http"))) {
         throw ConfigException("server.publicOrigin must look like https://panel.example.com, with no path")
     }
+    if (config.limits.minFreeDiskGb !in 0..10_000) throw ConfigException("limits.minFreeDiskGb must be from 0 to 10000")
+    if (config.retention.consoleRotations !in 1..100) throw ConfigException("retention.consoleRotations must be from 1 to 100")
     if (config.database.url.let { !it.startsWith("jdbc:sqlite:") && !it.startsWith("jdbc:postgresql:") }) {
         throw ConfigException("database.url must start with jdbc:sqlite: or jdbc:postgresql:")
     }

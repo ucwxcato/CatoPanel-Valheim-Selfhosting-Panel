@@ -1,6 +1,6 @@
 # CatoPanel: Development Plan
 
-> **Status:** M0 is done: results are in [evidence/m0/RESULTS.md](evidence/m0/RESULTS.md). M1 is built, except that CI has not run on GitHub yet. Nobody can sign in or manage a server until M3 and M4.
+> **Status:** M0 is done: results are in [evidence/m0/RESULTS.md](evidence/m0/RESULTS.md). M1 to M4 are built, except that CI has not run on GitHub yet. Settings, files, mods and the installer are still to come.
 >
 > **Purpose:** Let an owner and their invited sub-admins run modded or vanilla Valheim dedicated servers on one Linux host, without hand-editing launch commands.
 >
@@ -246,7 +246,8 @@ CatoPanel/
 | `/srv/catopanel/launch/<id>.launch` | `catopanel:valheim` 0640, directory 2750 | Compiled launch file; contains the password |
 | `/srv/catopanel/servers/<id>/game` | shared group, 2770 | SteamCMD install and `BepInEx/` |
 | `/srv/catopanel/servers/<id>/save` | shared group, 2770 | `-savedir`: worlds and lists |
-| `/srv/catopanel/servers/<id>/{home,staging,mods-disabled}` | shared group, 2770 | Runtime home, install staging, disabled mods |
+| `/srv/catopanel/servers/<id>/{home,mods-disabled}` | shared group, 2770 | Runtime home, disabled mods |
+| `/srv/catopanel/staging/` | `catopanel:valheim` 2700 | New files are made here and renamed into place. Private, so a mod cannot swap a file while it is written; on the same file system, so a rename is atomic |
 | `/var/log/catopanel/servers/<id>/` | `catopanel:valheim` 2750 | Console log and rotations |
 
 `catopanel` is a member of group `valheim`, never the reverse. Both services use `UMask=0007`. Server IDs match `^[a-z0-9]{12}$`, so they need no systemd or path escaping.
@@ -529,6 +530,7 @@ InaccessiblePaths=-/var/lib/catopanel -/etc/catopanel
 - Uses a per-server lock file as well: the game holds it shared, SteamCMD needs it exclusively, and either refuses with exit 75. Do not use `Conflicts=`; it kills a running update.
 - Requires the server to be stopped. The start path refuses while an install is active or incomplete.
 - **Do not trust the exit code alone.** Success needs: exit 0, the success line, `appmanifest_896660.acf` with `StateFlags` of `4`, and an executable `valheim_server.x86_64`. Real output is in `contracts/fixtures/steamcmd/`.
+- systemd forgets a unit that ended well, so its exit code then reads 0. *Finished* means: not running and no job left.
 - Retry once automatically for a transient failure. Never delete the manifest automatically; offer *Repair install* as an explicit action.
 - Check free disk space first (configurable, default 5 GB). In our tests a full disk gave `0x202` and an unwritable folder gave `0x602`. Other causes may share these codes, so suggest the likely cause and show the raw code and free space.
 - `validate` may replace shipped files. The panel therefore never stores its state in `start_server.sh`.
@@ -548,6 +550,7 @@ game stdout -> console.log (systemd) -> tailer -> memory buffer -> SSE -> Web Wo
 |---|---|---|
 | History on open | Memory buffer, 50 KB fallback size | Last 2,000 lines, reloaded from the log file after a panel restart |
 | Live output | WebSocket, with 5 s polling as fallback | SSE with automatic resume from the last line |
+| Slow browser | Waits in a queue | Reads the shared buffer at its own pace, and gets a `gap` if it falls behind by more than 2,000 lines |
 | Joining replay to live | Client timestamps | One subscription returns history then live by cursor: no gap or duplicate |
 | Parsing | Web Worker; split UTF-8, partial lines, `\r`, ANSI colours | Same behaviours, with shared test fixtures |
 | Rendering | HTML strings via `innerHTML` | Typed colour spans rendered as text; no HTML from logs |
@@ -555,7 +558,7 @@ game stdout -> console.log (systemd) -> tailer -> memory buffer -> SSE -> Web Wo
 
 **Do not carry over these defects** found in the reviewed code:
 
-- `Tracker.WriteMessage` starts a goroutine per message, so two messages can arrive out of order. Use one ordered queue per client.
+- `Tracker.WriteMessage` starts a goroutine per message, so two messages can arrive out of order. All viewers read one ordered buffer.
 - `Console.vue` trims old lines with `newElems + console.value.children.length`, which adds an array to a number, then calls `concat` on an `HTMLCollection`. The 1,200-line limit does not work as intended, so long sessions can grow without bound.
 
 **Output delay is not a problem.** PufferPanel uses a pseudo-terminal, and a plain file redirect could have delayed output. M0 measured at most 1 s with and without BepInEx, so no PTY relay is needed. BepInEx output begins with a byte-order mark; strip it.
@@ -563,6 +566,7 @@ game stdout -> console.log (systemd) -> tailer -> memory buffer -> SSE -> Web Wo
 Rules:
 
 - Each line gets a cursor `<generation>:<offset>`, used as the SSE event ID.
+- Rotations are named `<file>.<generation>`, so a cursor still finds its line after a rotation.
 - Rotate at 50 MB, keep 5, by copy-then-truncate, since systemd holds the append descriptor. A few lines can be lost in the copy window; record a visible rotation marker.
 - Cap a line at 16 KB. Keep ANSI colour codes, mapped to theme colours; drop every other control sequence.
 - The browser keeps 5,000 lines. *Clear* affects only that user's view.
@@ -586,7 +590,7 @@ PufferPanel samples each server every 5 s and draws live CPU and memory graphs o
 - Player counts are parsed from logs and labelled **estimated**. An unrecognised log format shows "unavailable", not zero.
 - Parsers for join code, version and players use fixtures captured in M0, never patterns written from memory.
 - `Got character ZDOID from <name> : <session>:<n>` means joined or respawned; `0:0` means died. A new session number is a new connection.
-- Join lines carry a name and leave lines carry an ID. Pair them in order of connection; when several people connect at once and the pairing is unclear, show the count without names rather than guess. Test this with fake logs of overlapping joins.
+- Join lines carry a name and leave lines carry an ID. They are matched exactly, not by order: when someone leaves, the game also logs `Destroying abandoned non persistent zdo … owner <session>`, and that session number is in the join line. If the line is missing, show the count without names rather than guess.
 - Deaths are logged only around the respawn, so do not show them as live.
 
 ---
@@ -910,9 +914,11 @@ Base path `/api/v1`. JSON only, except uploads. Errors use `application/problem+
 | `POST /users/{uid}/end-sessions`; `/users/{uid}/reset-2fa` | `users.manage`; `admin` | |
 | `PUT /users/{uid}/grants` | `admin` | Global grants. `GET /users` lists them |
 | `GET, POST /servers` | filtered; `servers.create` | |
+| `GET /servers/defaults` | `servers.create` | A free port and the disk space for a new server |
 | `GET, DELETE /servers/{id}` | `server.view`; `server.delete` | Delete needs stopped state and typed name; files are kept unless explicitly chosen |
 | `POST /servers/{id}/actions/{start,stop,restart,kill}` | matching scope | `202` |
-| `POST /servers/{id}/install` | `server.install` | Body `mode: update` or `repair` |
+| `POST /servers/{id}/install` | `server.install` | Body `mode: update`, `repair` or `pack` (BepInEx only) |
+| `POST /servers/{id}/install/vanilla` | `server.settings.edit` | Run without mods, offered when the pack is missing or the game changed |
 | `GET /servers/{id}/settings` | `server.settings.view` | Draft and applied; password masked |
 | `PUT /servers/{id}/settings/draft` | `server.settings.edit` | |
 | `POST /servers/{id}/settings/{preview,apply}` | `server.settings.edit` | Section 5 |
@@ -935,9 +941,8 @@ Base path `/api/v1`. JSON only, except uploads. Errors use `application/problem+
 | `GET /servers/{id}/members` | `server.users.view` | |
 | `PUT, DELETE /servers/{id}/members/{uid}` | `server.users.manage` | Section 9 rules. Needs `If-Match` with the version last seen, as does `/users/{uid}/grants` |
 | `GET, POST, DELETE /servers/{id}/invites[/{iid}]` | `server.users.manage` | |
-| `GET /servers/{id}/logs?before=&q=&level=&source=` | `server.console.view` | Plain-text search, bounded |
+| `GET /servers/{id}/logs?before=&q=&level=&source=` | `server.console.view` | Plain-text search in rotated logs, bounded. Not built yet; the console searches the lines it holds |
 | `GET /servers/{id}/stats` | `server.view` | Up to one hour of samples |
-| `GET /servers/{id}/operations/{oid}` | `server.view` | Detail filtered by scope |
 | `GET /audit`, `/servers/{id}/audit` | `audit.view`; `server.audit.view` | Cursor paging |
 | `GET /healthz`, `/readyz` | loopback | No sensitive detail |
 
@@ -947,32 +952,25 @@ Changing the settings password without `server.secrets.view` is allowed: it is w
 
 | Stream | Scope | Events |
 |---|---|---|
-| `GET /servers/{id}/events` | `server.view` | `snapshot`, `state`, `stats`, `players`, `operation`, `badges` |
-| `GET /servers/{id}/console/stream?source=` | `server.console.view` | `line`, `rotated`, `gap` |
-| `GET /events` | session | `server.state`, `access.changed` |
+| `GET /servers/{id}/events` | `server.view` | `server`, `stats` |
+| `GET /servers/{id}/console/stream?source=&after=` | `server.console.view` | `lines`, `gap` |
+| `GET /events` | session | `servers`, `access` |
 
 ```text
 id: 7:104857
-event: line
-data: {"v":1,"cursor":"7:104857","at":1798070400000,"source":"server","level":"info","text":"Game server connected"}
-
-event: state
-data: {"v":1,"state":"BACKOFF","desired":"RUNNING","since":1798070400000,"restarts":3}
+event: lines
+data: {"lines":[{"cursor":"7:104857","at":1798070400000,"source":"server","level":"INFO","text":"Game server connected"}]}
 
 event: stats
-data: {"v":1,"at":1798070400000,"cpuPercent":63.4,"hostCpuPercent":15.9,"memoryBytes":3221225472,"cgroupMemoryBytes":4080218931}
-
-event: operation
-data: {"v":1,"id":"…","kind":"INSTALL","phase":"DOWNLOADING","percent":42,"state":"ACTIVE"}
-
-event: badges
-data: {"v":1,"draft":false,"restartRequired":true,"reasons":["MODS_CHANGED"],"updateRequired":false}
+data: {"sample":{"at":1798070400000,"cpuPercent":63.4,"memoryBytes":3221225472,"cgroupMemoryBytes":4080218931},"host":{…}}
 ```
 
-- `/events` starts with a full `snapshot`, so reconnecting never needs replay. The console resumes from `Last-Event-ID`; if that data has rotated away it sends `gap`.
+- `server` holds the whole server (state, notices, players, current operation) after every change, and `servers` the whole list. So a reconnect needs no replay, and the page never merges partial updates.
+- The console resumes from `Last-Event-ID`, or from `after=` when the page opens a new stream itself; if that data has rotated away it sends `gap`.
 - Send a heartbeat comment every 15 s. Allow 6 streams per session.
 - Console history and live lines share one stream, so the client never merges two sources.
-- Each client has an ordered queue of 1,000 lines. A slow client gets a `gap`; it never blocks the tailer.
+- Viewers read the shared buffer, so a slow client costs no memory and never blocks the tailer. It gets a `gap`.
+- A page in the background closes its streams and picks them up again when it is shown. Browsers allow only 6 connections per site without HTTP/2, so forgotten tabs would otherwise block the panel.
 - `at` is the time the panel read the line. The original game timestamp stays in `text`.
 
 ---
@@ -1320,17 +1318,19 @@ Built 2026-12-25. Results:
 
 ### M4: Lifecycle and SteamCMD
 
-- [ ] `Supervisor` interface with systemd and fake implementations; operations, mutex and startup reconciliation.
-- [ ] SteamCMD runner with lock, progress, verification and repair.
-- [ ] Console pipeline: tailer, buffer, rotation, SSE replay and resume, worker parser, colour rendering.
-- [ ] Resource sampler, one-hour history, live graphs and log-derived player status.
-- [ ] Create-server flow, Overview and console drawer.
-- [ ] Newest BepInEx pack on every new server by default (D20): Thunderstore client for one package, archive inspector with the malicious-zip corpus, contract check, pack install and retry. Moved here from M7. Writes go through a first version of `SafeRoot`, which M6 extends.
-- [ ] **Accept:** all lifecycle and SteamCMD rows in section 13 pass; a panel restart leaves the server's PID unchanged and the console resumes without loss; a new server starts with the newest pack loaded, and a failed pack download leaves a server that can be retried or started as Vanilla; graphs agree with `top` within 10% under steady load.
+- [x] `Supervisor` interface with systemd and fake implementations; operations, mutex and startup reconciliation.
+- [x] SteamCMD runner with lock, progress, verification and repair.
+- [x] Console pipeline: tailer, buffer, rotation, SSE replay and resume, worker parser, colour rendering.
+- [x] Resource sampler, one-hour history, live graphs and log-derived player status.
+- [x] Create-server flow, Overview and console drawer.
+- [x] Newest BepInEx pack on every new server by default (D20): Thunderstore client for one package, archive inspector with the malicious-zip corpus, contract check, pack install and retry. Moved here from M7. Writes go through a first version of `SafeRoot`, which M6 extends.
+- [x] **Accept:** all lifecycle and SteamCMD rows in section 13 pass; a panel restart leaves the server's PID unchanged and the console resumes without loss; a new server starts with the newest pack loaded, and a failed pack download leaves a server that can be retried or started as Vanilla; graphs agree with `top` within 10% under steady load. Results: [evidence/m4/RESULTS.md](evidence/m4/RESULTS.md).
 
 ```bash
 ./gradlew :host:test :daemon:test
-sudo ./gradlew :host:linuxTest          # fake server under real systemd
+sudo ./gradlew :daemon:linuxTest        # the real daemon, units and polkit rule, with a fake server
+sudo CATO_LIVE_TESTS=1 ./gradlew :daemon:linuxTest   # also installs the real game and pack
+npm --prefix frontend run e2e:built     # browser tests on the built files with the real headers
 systemctl show -p MainPID catopanel-server@<id>; systemctl restart catopanel; systemctl show -p MainPID catopanel-server@<id>
 ```
 
@@ -1356,7 +1356,7 @@ npm --prefix frontend run e2e -- settings.spec.ts
 
 ```bash
 ./gradlew :core:test --tests '*lists*' --tests '*cfg*'
-sudo ./gradlew :host:linuxTest --tests '*SafeRoot*'
+./gradlew :host:test                    # on cato-test; Windows skips the symlink tests
 npm --prefix frontend run e2e -- players.spec.ts configs.spec.ts files.spec.ts
 ```
 

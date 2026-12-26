@@ -18,8 +18,12 @@ import dev.catopanel.daemon.security.sha256Hex
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.isNull
@@ -92,38 +96,47 @@ class AccessService(private val db: PanelDatabase, private val clock: Clock) {
 
     /**
      * Runs [block], for example a live stream, and cancels it once the session or the permission is gone.
-     * Checking every 3 seconds keeps the promised limit of 5.
      */
-    suspend fun whileAllowed(actor: Actor, scope: Scope, serverId: String, everyMs: Long = 3_000, block: suspend () -> Unit) = coroutineScope {
+    suspend fun whileAllowed(actor: Actor, scope: Scope, serverId: String, everyMs: Long = CHECK_MS, block: suspend () -> Unit) =
+        whileTrue(everyMs, { signedIn(actor) && liveServer(serverId) != null && loadAccess(actor.userId).can(scope, serverId) }, block)
+
+    /** The same for a stream that only needs a session. What it shows must be filtered each time. */
+    suspend fun whileSignedIn(actor: Actor, block: suspend () -> Unit) = whileTrue(CHECK_MS, { signedIn(actor) }, block)
+
+    private fun signedIn(actor: Actor) = (Sessions innerJoin Users).selectAll()
+        .where { (Sessions.idHash eq actor.sessionHash) and Users.disabledAt.isNull() }.any { it[Sessions.expiresAt] > clock.now() }
+
+    /** Something that is different whenever the user's permissions are. */
+    fun changes(actor: Actor): Flow<String> = flow {
+        while (true) {
+            emit(db.query { loadAccess(actor.userId).let { access -> "${access.global.sorted()} ${access.servers.mapValues { it.value.sorted() }.toSortedMap()}" } })
+            delay(CHECK_MS)
+        }
+    }.distinctUntilChanged()
+
+    private suspend fun whileTrue(everyMs: Long, allowed: () -> Boolean, block: suspend () -> Unit) = coroutineScope {
         val work = launch { block() }
         val watch = launch {
             while (true) {
                 delay(everyMs)
-                val allowed = db.query {
-                    val signedIn = (Sessions innerJoin Users).selectAll()
-                        .where { (Sessions.idHash eq actor.sessionHash) and Users.disabledAt.isNull() }.any { it[Sessions.expiresAt] > clock.now() }
-                    signedIn && liveServer(serverId) != null && loadAccess(actor.userId).can(scope, serverId)
-                }
-                if (!allowed) work.cancelAndJoin()
+                if (!db.query { allowed() }) work.cancelAndJoin()
             }
         }
         work.join()
         watch.cancel()
     }
 
-    suspend fun servers(actor: Actor): List<ServerView> = db.query {
+    /** [state] tells what a server is doing. */
+    suspend fun servers(actor: Actor, state: (String) -> String): List<ServerView> = db.query {
         val access = loadAccess(actor.userId)
         Servers.selectAll().where { Servers.deletedAt.isNull() }.orderBy(Servers.createdAt)
-            .filter { access.can(Scope.SERVER_VIEW, it[Servers.id]) }.map(::serverView)
+            .filter { access.can(Scope.SERVER_VIEW, it[Servers.id]) }.map { serverView(it, state) }
     }
 
-    suspend fun server(id: String): ServerView = db.query { serverView(liveServer(id) ?: throw notFound()) }
+    suspend fun server(id: String, state: (String) -> String): ServerView = db.query { serverView(liveServer(id) ?: throw notFound(), state) }
 
-    // Until M4 asks systemd, the panel does not know what a server is doing, and says so.
-    private fun serverView(row: org.jetbrains.exposed.v1.core.ResultRow) = ServerView(
-        row[Servers.id], row[Servers.displayName],
-        if (row[Servers.installState] == "INSTALLED") "UNKNOWN" else "NOT_INSTALLED", row[Servers.createdAt],
-    )
+    private fun serverView(row: ResultRow, state: (String) -> String) =
+        ServerView(row[Servers.id], row[Servers.displayName], state(row[Servers.id]), row[Servers.createdAt])
 
     // ---- members of one server ----
 
@@ -254,6 +267,9 @@ class AccessService(private val db: PanelDatabase, private val clock: Clock) {
     private fun stale(): ProblemException = conflict("STALE", "Someone else changed this access. Look at it again before saving.")
 
     companion object {
+        /** Checking every 3 seconds keeps the promised limit of 5. */
+        private const val CHECK_MS = 3_000L
+
         /** Call inside a transaction. */
         fun addGrants(grantedBy: String?, userId: String, serverId: String?, scopes: Set<Scope>, now: Long) {
             for (scope in scopes) Grants.insert {

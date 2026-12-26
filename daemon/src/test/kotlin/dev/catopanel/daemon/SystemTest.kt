@@ -1,0 +1,338 @@
+package dev.catopanel.daemon
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.Tag
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestInstance
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
+import org.junit.jupiter.api.fail
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+import kotlin.io.path.createDirectories
+import kotlin.io.path.exists
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
+
+/** The rows of DEVPLAN section 13 marked L: the real daemon as its own user, real systemd and polkit, a pretend game. */
+@Tag("systemd")
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class SystemTest {
+    private val repo = Path.of(System.getProperty("catopanel.repo"))
+    private val base = "http://127.0.0.1:8420"
+    private val http = HttpClient.newHttpClient()
+    private var cookie = ""
+    private var csrf = ""
+    private var port = 2456
+
+    private fun sh(vararg command: String, timeout: Long = 60): String {
+        val process = ProcessBuilder(*command).redirectErrorStream(true).start()
+        val output = process.inputStream.bufferedReader().readText().trim()
+        check(process.waitFor(timeout, TimeUnit.SECONDS) && process.exitValue() == 0) { "${command.joinToString(" ")}: $output" }
+        return output
+    }
+    private fun bash(script: String) = sh("bash", "-c", script)
+    private fun show(id: String, property: String, unit: String = "server") = sh("systemctl", "show", "--value", "-p", property, "catopanel-$unit@$id")
+
+    @BeforeAll
+    fun install() {
+        sh("bash", "$repo/testkit/linux/install.sh", repo.toString(), System.getProperty("java.home"), timeout = 180)
+        val tools = Path.of("/usr/lib/catopanel/test").createDirectories()
+        for (file in listOf("testkit/linux/fake-steamcmd.sh", "testkit/src/main/resources/fake-valheim.sh")) {
+            sh("install", "-m", "755", repo.resolve(file).toString(), tools.toString())
+        }
+        // The real SteamCMD, if there is one, stays where it is and is only covered up for the unit.
+        Path.of("/run/systemd/system/catopanel-steamcmd@.service.d").createDirectories().resolve("test.conf").writeText(
+            "[Service]\nExecStartPre=\nBindReadOnlyPaths=/usr/lib/catopanel/test/fake-steamcmd.sh:/var/lib/cato-steam/steamcmd/steamcmd.sh\n",
+        )
+        bash("mkdir -p /var/lib/cato-steam/steamcmd; [[ -e /var/lib/cato-steam/steamcmd/steamcmd.sh ]] || touch /var/lib/cato-steam/steamcmd/steamcmd.sh; chown -R valheim:valheim /var/lib/cato-steam")
+        // Same rules with shorter waits. M0 has measured the real ones.
+        Path.of("/run/systemd/system/catopanel-server@.service.d").createDirectories().resolve("test.conf").writeText(
+            "[Unit]\nStartLimitBurst=3\n[Service]\nTimeoutStopSec=5\nRestartSec=2\nRestartSteps=0\nRestartMaxDelaySec=infinity\n",
+        )
+        sh("systemctl", "daemon-reload")
+        startPanel()
+    }
+
+    @AfterAll
+    fun clean() { bash("systemctl stop catopanel 'catopanel-server@*' 'catopanel-steamcmd@*'; systemctl reset-failed 'catopanel*' || true") }
+
+    private fun startPanel() {
+        sh("systemctl", "start", "catopanel")
+        wait("the panel") { runCatching { call("GET", "/readyz", api = "").statusCode() == 200 }.getOrDefault(false) }
+        val answer = call("POST", "/auth/login", """{"username":"Owner","password":"$PASSWORD"}""")
+        cookie = answer.headers().firstValue("set-cookie").get().substringBefore(';')
+        csrf = json(answer).at("me")!!.text("csrfToken")
+    }
+
+    private fun call(method: String, path: String, body: String? = null, api: String = "/api/v1"): HttpResponse<String> = http.send(
+        HttpRequest.newBuilder(URI("$base$api$path")).header("Origin", "http://localhost:8420").header("Cookie", cookie.ifEmpty { "x=y" }).header("X-CSRF-Token", csrf.ifEmpty { "x" })
+            .header("Content-Type", "application/json").method(method, body?.let(HttpRequest.BodyPublishers::ofString) ?: HttpRequest.BodyPublishers.noBody()).build(),
+        HttpResponse.BodyHandlers.ofString(),
+    )
+    private fun json(answer: HttpResponse<String>): JsonElement = Json.parseToJsonElement(answer.body())
+    private fun code(answer: HttpResponse<String>) = if (answer.statusCode() < 300) "${answer.statusCode()}" else "${answer.statusCode()} ${json(answer).text("code")}"
+
+    private fun wait(what: String, seconds: Int = 30, done: () -> Boolean) {
+        val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds.toLong())
+        while (!done()) {
+            if (System.nanoTime() > until) fail("Waited $seconds s for $what.\n${bash("journalctl -u catopanel -n 30 --no-pager -o cat; systemctl status 'catopanel-*' --no-pager -n 0 || true")}")
+            Thread.sleep(200)
+        }
+    }
+    private fun detail(id: String) = json(call("GET", "/servers/$id"))
+    private fun state(id: String) = detail(id).text("state")
+    private fun waitFor(id: String, state: String, seconds: Int = 30) = wait("$id to be $state, not ${state(id)}", seconds) { state(id) == state }
+    private fun notices(id: String) = (detail(id).at("notices") as JsonArray).map { it.toString().trim('"') }
+    private fun act(id: String, action: String) = code(call("POST", "/servers/$id/actions/$action"))
+    private fun waitForEnd(id: String) = wait("the operation on $id") { detail(id).at("operation")?.at("finishedAt") != null }
+
+    private fun create(options: String = "", slow: Int = 0): String {
+        val answer = call("POST", "/servers", """{"name":"Hall $port","world":"Midgard","password":"longships","port":$port,"runner":"VANILLA"}""")
+        assertEquals(202, answer.statusCode(), answer.body())
+        port += 2
+        val id = json(answer).text("id")
+        if (slow > 0) return id
+        waitForEnd(id)
+        assertEquals("STOPPED", state(id), detail(id).toString())
+        if (options.isNotEmpty()) configure(id, options)
+        return id
+    }
+    private fun configure(id: String, options: String) = Path.of("/srv/catopanel/servers/$id/game/fake-valheim.conf").writeText("$options\n").let { bash("chmod 644 /srv/catopanel/servers/$id/game/fake-valheim.conf") }
+    private fun running(options: String = "") = create(options).also { assertEquals("202", act(it, "start")); waitFor(it, "RUNNING"); waitForEnd(it) }
+
+    @Test
+    fun `folders and files have the owners the two users need`() {
+        val id = running()
+        assertEquals("catopanel valheim 2770", bash("stat -c '%U %G %a' /srv/catopanel/servers/$id"))
+        assertEquals("catopanel valheim 2770", bash("stat -c '%U %G %a' /srv/catopanel/servers/$id/game"))
+        assertEquals("catopanel valheim 640", bash("stat -c '%U %G %a' /srv/catopanel/launch/$id.launch"))
+        assertEquals("catopanel", bash("stat -c '%U' /var/log/catopanel/servers/$id/console.log"), "or it could not be rotated")
+        assertEquals("valheim", bash("ps -o user= -p ${show(id, "MainPID")}"))
+        assertTrue(runCatching { bash("runuser -u valheim -- ls /srv/catopanel/staging") }.isFailure)
+    }
+
+    @Test
+    fun `killing the panel leaves the server alone, and the console goes on without a gap`() {
+        val id = running("FAKE_FLOOD_LINES=1500")
+        val pid = show(id, "MainPID")
+        val lines = CopyOnWriteArrayList<Pair<String, String>>()
+        fun follow(after: String?): Thread = thread(isDaemon = true) {
+            val _ = runCatching { // Ends with an error when the panel is killed.
+                val request = HttpRequest.newBuilder(URI("$base/api/v1/servers/$id/console/stream")).header("Cookie", cookie).apply { if (after != null) header("Last-Event-ID", after) }.build()
+                http.send(request, HttpResponse.BodyHandlers.ofLines()).body().forEach { line ->
+                    if (line.startsWith("data: ")) (Json.parseToJsonElement(line.drop(6)).at("lines") as? JsonArray)?.forEach { if (it.text("source") == "server") lines += it.text("cursor") to it.text("text") }
+                    if (line.startsWith("event: gap")) lines += "" to "GAP"
+                }
+            }
+        }
+        follow(null)
+        wait("the first lines") { lines.any { it.second.endsWith("Opened Steam server") } }
+        sh("systemctl", "kill", "--signal=SIGKILL", "catopanel")
+        wait("the panel to be gone") { sh("systemctl", "show", "--value", "-p", "ActiveState", "catopanel") != "active" }
+        // The game goes on talking while nobody listens.
+        bash("for i in \$(seq 1 50); do echo \"while away \$i\" >> /var/log/catopanel/servers/$id/console.log; done")
+        startPanel()
+        assertEquals(pid, show(id, "MainPID"))
+        waitFor(id, "RUNNING")
+        follow(lines.last().first)
+        wait("the lines from in between") { lines.any { it.second == "while away 50" } }
+        val texts = lines.map { it.second }
+        assertEquals((1..1500).map { "flood $it" }, texts.filter { it.startsWith("flood") })
+        assertEquals((1..50).map { "while away $it" }, texts.filter { it.startsWith("while") })
+        assertEquals(lines.size, lines.toSet().size)
+        assertFalse("GAP" in texts)
+    }
+
+    @Test
+    fun `a clean stop saves, and also ends processes the game left behind`() {
+        val id = running("FAKE_SPAWN_CHILD=1")
+        val group = "/sys/fs/cgroup" + show(id, "ControlGroup")
+        assertTrue(Path.of("$group/cgroup.procs").readText().lines().count { it.isNotBlank() } >= 2)
+        assertEquals("202", act(id, "stop"))
+        waitFor(id, "STOPPED")
+        waitForEnd(id)
+        assertEquals(emptyList<String>(), notices(id))
+        assertTrue("World save (5/5) done" in Path.of("/var/log/catopanel/servers/$id/console.log").readText())
+        assertFalse(Path.of(group).exists())
+        assertEquals("202", act(id, "start"))
+        waitFor(id, "RUNNING")
+    }
+
+    @Test
+    fun `a server that ignores the stop is killed in the end, and the panel says so`() {
+        val id = running("FAKE_IGNORE_SIGINT=1")
+        act(id, "stop")
+        waitFor(id, "STOPPING")
+        waitFor(id, "STOPPED")
+        waitForEnd(id)
+        assertEquals(listOf("UNSAFE_STOP"), notices(id))
+        assertTrue("was killed" in detail(id).at("operation")!!.text("message"))
+    }
+
+    @Test
+    fun `a kill ends it at once and it stays down`() {
+        val id = running("FAKE_IGNORE_SIGINT=1")
+        val started = System.nanoTime()
+        assertEquals("202", act(id, "kill"))
+        waitForEnd(id)
+        assertTrue(System.nanoTime() - started < TimeUnit.SECONDS.toNanos(4))
+        Thread.sleep(3000)
+        assertEquals("STOPPED", state(id))
+        assertEquals("0", show(id, "MainPID"))
+    }
+
+    @Test
+    fun `a crash loop ends, and a start by hand gives it a new chance`() {
+        val id = running("FAKE_CRASH_AFTER=1")
+        waitFor(id, "BACKOFF")
+        waitFor(id, "CRASHED", 60)
+        configure(id, "FAKE_CRASH_AFTER=")
+        assertEquals("202", act(id, "start"))
+        waitFor(id, "RUNNING")
+    }
+
+    @Test
+    fun `a stop while it waits to start again keeps it down`() {
+        val id = running("FAKE_CRASH_AFTER=1")
+        waitFor(id, "BACKOFF")
+        assertEquals("202", act(id, "stop"))
+        waitForEnd(id)
+        Thread.sleep(3000)
+        assertEquals("STOPPED", state(id))
+    }
+
+    @Test
+    fun `no start during an install, and no update while it runs`() {
+        val id = running()
+        assertEquals("409 SERVER_RUNNING", code(call("POST", "/servers/$id/install", """{"mode":"update"}""")))
+        // The lock also holds against someone who goes around the panel.
+        sh("systemctl", "start", "--no-block", "catopanel-steamcmd@$id")
+        wait("the refusal") { show(id, "ExecMainStatus", "steamcmd") == "75" }
+        assertEquals("RUNNING", state(id))
+        act(id, "stop")
+        waitForEnd(id)
+        Path.of("/srv/catopanel/servers/$id/slow-install").writeText("3")
+        assertEquals("202", code(call("POST", "/servers/$id/install", """{"mode":"update"}""")))
+        assertEquals("409 OPERATION_IN_PROGRESS", act(id, "start"))
+        wait("SteamCMD") { show(id, "ActiveState", "steamcmd") == "activating" }
+        sh("systemctl", "start", "--no-block", "catopanel-server@$id")
+        wait("the refusal") { show(id, "ExecMainStatus") == "75" }
+        waitForEnd(id)
+        assertEquals("SUCCEEDED", detail(id).at("operation")!!.text("state"))
+        assertEquals("202", act(id, "start"))
+        waitFor(id, "RUNNING")
+    }
+
+    @Test
+    fun `an install that was cut off blocks the start until it is repaired`() {
+        val id = create()
+        val slow = Path.of("/srv/catopanel/servers/$id/slow-install").apply { writeText("20") }
+        call("POST", "/servers/$id/install", """{"mode":"repair"}""")
+        // Once by itself, then it gives up.
+        wait("the panel to give up") {
+            if (show(id, "ActiveState", "steamcmd") == "activating") sh("systemctl", "kill", "--signal=SIGKILL", "catopanel-steamcmd@$id")
+            detail(id).at("operation")!!.at("finishedAt") != null
+        }
+        assertEquals("INSTALL_FAILED", state(id))
+        assertEquals("409 NOT_INSTALLED", act(id, "start"))
+        Files.delete(slow)
+        assertEquals("202", code(call("POST", "/servers/$id/install", """{"mode":"repair"}""")))
+        waitForEnd(id)
+        assertEquals("202", act(id, "start"))
+        waitFor(id, "RUNNING")
+    }
+
+    @Test
+    fun `an install goes on by itself when the panel restarts in the middle`() {
+        val id = create(slow = 1)
+        wait("SteamCMD") { show(id, "ActiveState", "steamcmd") == "activating" || state(id) == "STOPPED" }
+        sh("systemctl", "kill", "--signal=SIGKILL", "catopanel")
+        startPanel()
+        waitForEnd(id)
+        assertEquals("STOPPED", state(id), detail(id).toString())
+    }
+
+    @Test
+    fun `after a reboot the running servers come back and the stopped ones do not`() {
+        val up = running()
+        val down = create()
+        sh("systemctl", "stop", "catopanel", "catopanel-server@$up")
+        startPanel()
+        Thread.sleep(3000)
+        assertEquals(listOf("STOPPED_UNEXPECTEDLY"), notices(up), "a restart of the panel alone starts nothing")
+        sh("systemctl", "stop", "catopanel")
+        // WSL shares one kernel between its systems, so a real reboot would take everything else down too.
+        bash("python3 -c \"import sqlite3; c=sqlite3.connect('/var/lib/catopanel/panel.db'); c.execute(\\\"update panel_state set value='another boot'\\\"); c.commit()\"; chown catopanel:catopanel /var/lib/catopanel/*")
+        startPanel()
+        waitFor(up, "RUNNING", 60)
+        assertEquals("STOPPED", state(down))
+        assertNotEquals("0", show(up, "MainPID"))
+    }
+
+    /** Downloads about 2 GB from Steam, and the pack from Thunderstore. */
+    @Test
+    @EnabledIfEnvironmentVariable(named = "CATO_LIVE_TESTS", matches = "1")
+    fun `the real game installs with the newest pack, starts with it and saves its world`() {
+        val dropIn = Path.of("/run/systemd/system/catopanel-steamcmd@.service.d/test.conf")
+        val pretend = dropIn.readText()
+        Files.delete(dropIn)
+        sh("systemctl", "daemon-reload")
+        try {
+            val answer = call("POST", "/servers", """{"name":"Live hall","world":"Livegard","password":"longships","port":${port.also { port += 2 }}}""")
+            val id = json(answer).text("id")
+            val steps = mutableSetOf<String>()
+            wait("the download", 1500) { detail(id).at("operation")!!.run { at("step")?.let { steps += it.toString() }; at("finishedAt") != null } }
+            assertEquals("SUCCEEDED", detail(id).at("operation")!!.text("state"), detail(id).toString())
+            assertEquals("202", act(id, "start"))
+            waitFor(id, "RUNNING", 300)
+            val live = detail(id)
+            val log = Path.of("/var/log/catopanel/servers/$id/console.log")
+            assertTrue("Chainloader startup complete" in log.readText())
+            println("LIVE steps=$steps version=${live.text("gameVersion")} build=${live.text("gameBuild")} pack=${live.text("packVersion")}")
+            // systemd allows only 5 s here, which is too short for a real save.
+            Path.of("/run/systemd/system/catopanel-server@$id.service.d").createDirectories().resolve("test.conf").writeText("[Service]\nTimeoutStopSec=150\n")
+            sh("systemctl", "daemon-reload")
+            assertEquals("202", act(id, "stop"))
+            wait("the save", 160) { state(id) == "STOPPED" }
+            waitForEnd(id)
+            assertEquals(emptyList<String>(), notices(id))
+            assertTrue(bash("find /srv/catopanel/servers/$id/save -name 'Livegard*'").isNotEmpty())
+        } finally {
+            dropIn.writeText(pretend)
+            sh("systemctl", "daemon-reload")
+        }
+    }
+
+    @Test
+    fun `usage agrees with what the kernel says about the process`() {
+        val id = running()
+        val pid = show(id, "MainPID")
+        // A steady load inside the server's own group.
+        val group = show(id, "ControlGroup")
+        val load = ProcessBuilder("bash", "-c", "echo \$\$ > '/sys/fs/cgroup$group/cgroup.procs' && exec sha256sum /dev/zero").start()
+        Thread.sleep(18_000)
+        val measured = bash("top -b -d 5 -n 2 -p ${load.pid()} | tail -1 | awk '{print \$9}'").toDouble()
+        val last = (json(call("GET", "/servers/$id/stats")).at("samples") as JsonArray).last()
+        val shown = last.text("cpuPercent").toDouble()
+        load.destroy()
+        assertTrue(shown in measured * 0.9..measured * 1.1, "top $measured, panel $shown")
+        val anon = Files.readAllLines(Path.of("/sys/fs/cgroup$group/memory.stat")).first { it.startsWith("anon ") }.substringAfter(' ').toLong()
+        assertTrue(last.text("memoryBytes").toLong() in (anon * 0.9).toLong()..(anon * 1.1).toLong(), "kernel $anon, panel ${last.text("memoryBytes")}")
+        assertEquals(pid, show(id, "MainPID"))
+    }
+}

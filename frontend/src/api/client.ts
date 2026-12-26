@@ -9,6 +9,12 @@ export type Member = Schemas["Member"];
 export type Invite = Schemas["Invite"];
 export type User = Schemas["User"];
 export type Server = Schemas["ServerSummary"];
+export type ServerDetail = Schemas["ServerDetail"];
+export type Operation = Schemas["Operation"];
+export type ServerNotice = Schemas["ServerNotice"];
+export type Stats = Schemas["Stats"];
+export type StatsUpdate = Schemas["StatsUpdate"];
+export type ConsoleLines = Schemas["ConsoleLines"];
 
 export class ProblemError extends Error {
   constructor(readonly problem: Problem) {

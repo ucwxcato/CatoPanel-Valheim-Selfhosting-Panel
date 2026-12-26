@@ -3,6 +3,11 @@ package dev.catopanel.daemon
 import dev.catopanel.daemon.db.PanelDatabase
 import dev.catopanel.daemon.http.ProblemException
 import dev.catopanel.daemon.security.PanelKey
+import dev.catopanel.daemon.servers.HostSystem
+import dev.catopanel.host.HostPaths
+import dev.catopanel.testkit.FakePackages
+import dev.catopanel.testkit.FakeSupervisor
+import dev.catopanel.testkit.PlainFiles
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -13,6 +18,9 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.testApplication
+import java.nio.file.Path
+import kotlin.io.path.createDirectories
+import kotlin.io.path.writeText
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -21,9 +29,6 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import java.nio.file.Path
-import kotlin.io.path.createDirectories
-import kotlin.io.path.writeText
 
 class PanelTest {
     @TempDir
@@ -44,7 +49,7 @@ class PanelTest {
 
     private fun panelTest(block: suspend (HttpClient) -> Unit) = testApplication {
         application {
-            panel(PanelConfig(ServerConfig(publicOrigin = "http://localhost"), DatabaseConfig("unused"), WebConfig(dir.resolve("dist").toString()), SecurityConfig("unused")), database, Services(database, PanelKey(ByteArray(32))))
+            panel(PanelConfig(ServerConfig(publicOrigin = "http://localhost"), DatabaseConfig("unused"), WebConfig(dir.resolve("dist").toString()), SecurityConfig("unused")), database, Services(database, PanelKey(ByteArray(32)), noHost(dir)))
             routing {
                 get("/api/test/crash") { error("password=hunter2") }
                 get("/api/test/fields") {
@@ -127,4 +132,10 @@ class PanelTest {
             assertEquals("nosniff", headers["X-Content-Type-Options"], path)
         }
     }
+}
+
+/** For tests that have nothing to do with servers. */
+private fun noHost(dir: Path): HostSystem {
+    val fake = FakeSupervisor(HostPaths(dir, dir))
+    return HostSystem(HostPaths(dir, dir), fake, fake, FakePackages(), { PlainFiles(dir, it) })
 }

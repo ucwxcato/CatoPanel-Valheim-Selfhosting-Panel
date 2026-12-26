@@ -2,6 +2,7 @@ package dev.catopanel.daemon
 
 import dev.catopanel.daemon.db.PanelDatabase
 import dev.catopanel.daemon.security.PanelKey
+import dev.catopanel.daemon.servers.HostSystem
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import org.slf4j.LoggerFactory
@@ -25,8 +26,10 @@ fun main(args: Array<String>) {
     if (config.server.allowInsecureBind) log.warn("allowInsecureBind is on. Anyone who can reach {} can reach the panel without HTTPS", config.server.bind)
 
     val database = PanelDatabase.open(config.database)
-    val services = Services(database, key)
-    Runtime.getRuntime().addShutdownHook(Thread(database::close))
+    val services = Services(database, key, HostSystem.linux(config))
+    // The servers go on without the panel. Only its own work stops, and unfinished operations continue next time.
+    Runtime.getRuntime().addShutdownHook(Thread { services.close(); database.close() })
+    services.start()
     embeddedServer(Netty, host = config.server.bind, port = config.server.port) {
         panel(config, database, services)
     }.start(wait = true)

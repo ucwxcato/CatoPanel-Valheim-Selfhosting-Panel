@@ -1,0 +1,112 @@
+package dev.catopanel.host.mods
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import java.io.IOException
+import java.io.InputStream
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.nio.file.Files
+import java.nio.file.Path
+import java.time.Duration
+
+data class PackageVersion(val namespace: String, val name: String, val version: String, val downloadUrl: String)
+
+/** The message can be shown to users. */
+class ModProblem(message: String) : Exception(message)
+
+interface PackageSource {
+    fun newest(namespace: String, name: String): PackageVersion
+
+    /** Writes the archive to [target], which must be out of the game's reach. */
+    fun download(version: PackageVersion, target: Path, maxBytes: Long)
+}
+
+/** The API is marked experimental, so nothing outside this class may depend on its shape. */
+class Thunderstore(
+    private val base: String = "https://thunderstore.io",
+    allowed: Set<String> = setOf("https://thunderstore.io", "https://ccdn.thunderstore.io"),
+    private val now: () -> Long = System::currentTimeMillis,
+) : PackageSource {
+    private val origins = allowed.map(URI::create).map(::origin).toSet()
+    private val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NEVER).build()
+    private val cache = HashMap<String, Pair<Long, PackageVersion>>()
+
+    @Serializable private class Package(val latest: Latest)
+    @Serializable private class Latest(
+        val namespace: String,
+        val name: String,
+        @SerialName("version_number") val version: String,
+        @SerialName("download_url") val url: String,
+    )
+
+    @Synchronized
+    override fun newest(namespace: String, name: String): PackageVersion {
+        require(PART.matches(namespace) && PART.matches(name)) { "Not a package name" }
+        cache["$namespace/$name"]?.let { (at, version) -> if (now() - at < CACHE_MS) return version }
+        val text = get(URI("$base/api/experimental/package/$namespace/$name/")) { it.readNBytes(MAX_ANSWER + 1) }
+        if (text.size > MAX_ANSWER) throw ModProblem(MALFORMED)
+        val latest = try {
+            JSON.decodeFromString<Package>(text.decodeToString()).latest
+        } catch (_: SerializationException) {
+            throw ModProblem(MALFORMED)
+        }
+        if (latest.namespace != namespace || latest.name != name || !VERSION.matches(latest.version)) throw ModProblem(MALFORMED)
+        return PackageVersion(namespace, name, latest.version, latest.url).also { cache["$namespace/$name"] = now() to it }
+    }
+
+    override fun download(version: PackageVersion, target: Path, maxBytes: Long) {
+        val uri = runCatching { URI(version.downloadUrl) }.getOrNull() ?: throw ModProblem(MALFORMED)
+        get(uri) { body ->
+            Files.newOutputStream(target).use { out ->
+                val buffer = ByteArray(64 * 1024)
+                var total = 0L
+                while (true) {
+                    val read = body.read(buffer)
+                    if (read < 0) break
+                    total += read
+                    if (total > maxBytes) throw ModProblem("The download is larger than ${maxBytes / (1024 * 1024)} MB.")
+                    out.write(buffer, 0, read)
+                }
+            }
+        }
+    }
+
+    /** Checks every address before asking it, also after a redirect. */
+    private fun <T> get(start: URI, read: (InputStream) -> T): T {
+        var uri = start
+        repeat(4) {
+            if (uri.host == null || uri.rawUserInfo != null || origin(uri) !in origins) throw ModProblem("Thunderstore sent the panel to an address it does not trust.")
+            val response = try {
+                client.send(HttpRequest.newBuilder(uri).timeout(Duration.ofMinutes(5)).build(), HttpResponse.BodyHandlers.ofInputStream())
+            } catch (e: IOException) {
+                throw ModProblem("Thunderstore could not be reached.").apply { initCause(e) }
+            }
+            response.body().use { body ->
+                if (response.statusCode() == 200) return try {
+                    read(body)
+                } catch (e: IOException) {
+                    throw ModProblem("The download from Thunderstore broke off.").apply { initCause(e) }
+                }
+            }
+            if (response.statusCode() !in 300..399) throw ModProblem("Thunderstore answered with error ${response.statusCode()}.")
+            uri = response.headers().firstValue("location").map { runCatching { uri.resolve(it) }.getOrNull() }.orElse(null) ?: throw ModProblem(MALFORMED)
+        }
+        throw ModProblem("Thunderstore redirected too often.")
+    }
+
+    private fun origin(uri: URI) = "${uri.scheme}://${uri.host}:${uri.port}"
+
+    private companion object {
+        const val CACHE_MS = 10 * 60_000L
+        const val MAX_ANSWER = 1024 * 1024
+        const val MALFORMED = "Thunderstore's answer could not be understood."
+        val PART = Regex("[A-Za-z0-9_]{1,128}")
+        val VERSION = Regex("""\d{1,9}\.\d{1,9}\.\d{1,9}""")
+        val JSON = Json { ignoreUnknownKeys = true }
+    }
+}
