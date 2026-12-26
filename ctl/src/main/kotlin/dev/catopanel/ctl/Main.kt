@@ -14,6 +14,8 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.PosixFilePermissions
+import java.sql.DriverManager
+import java.sql.SQLException
 import kotlin.system.exitProcess
 
 private const val USAGE = """Usage: ctl --config <file> <command>
@@ -22,6 +24,9 @@ private const val USAGE = """Usage: ctl --config <file> <command>
   create-owner <name>      Make an account with full access
   reset-password <name>    Set a new password and sign the user out everywhere
   reset-2fa <name>         Turn off two-factor sign-in and sign the user out everywhere
+  doctor                   Check this machine and the installation, and change nothing
+  backup <new file>        Copy the database to a new file, also while the panel runs
+  reserved-ports <folder>  List the ports in PufferPanel's server files, for the installer
 
 Passwords are asked for. Scripts can add --password-stdin to send one on the first line of input.
 A password is never a command argument, because other users of this machine can see those."""
@@ -37,14 +42,24 @@ fun main(args: Array<String>) {
 /** Returns the exit code. */
 fun run(args: List<String>, password: () -> String): Int {
     val command = args.drop(2)
-    val named = command.size == 2 && command[0] in setOf("create-owner", "reset-password", "reset-2fa")
-    if (args.firstOrNull() != "--config" || !(named || command == listOf("create-key"))) {
+    val named = command.size == 2 && command[0] in setOf("create-owner", "reset-password", "reset-2fa", "backup", "reserved-ports")
+    if (args.firstOrNull() != "--config" || !(named || command == listOf("create-key") || command == listOf("doctor"))) {
         System.err.println(USAGE)
         return 64
     }
     try {
+        // Works before there is a config, because the installer needs it to make one.
+        if (command[0] == "reserved-ports") {
+            println(reservedPorts(Path.of(command[1])).joinToString("\n"))
+            return 0
+        }
         val config = loadConfig(Path.of(args[1]))
-        if (command[0] == "create-key") createKey(Path.of(config.security.keyFile)) else account(config, command[0], command[1], password)
+        when (command[0]) {
+            "create-key" -> createKey(Path.of(config.security.keyFile))
+            "doctor" -> return if (report(Doctor(config).run())) 0 else 1
+            "backup" -> backup(config, Path.of(command[1]))
+            else -> account(config, command[0], command[1], password)
+        }
         return 0
     } catch (e: ConfigException) {
         System.err.println(e.message)
@@ -70,6 +85,24 @@ private fun createKey(file: Path) {
         throw AdminException("$file already exists. It was left as it is.")
     }
     println("Created $file. Keep a copy somewhere safe: without it, stored passwords and two-factor cannot be read.")
+}
+
+private fun backup(config: PanelConfig, target: Path) {
+    if (!config.database.url.startsWith("jdbc:sqlite:")) throw AdminException("This copies SQLite only. Use pg_dump for PostgreSQL.")
+    if (Files.exists(target)) throw AdminException("$target already exists. Choose a new name.")
+    try {
+        DriverManager.getConnection(config.database.url).use { PanelDatabase.copyTo(it, target.toAbsolutePath()) }
+    } catch (e: SQLException) {
+        throw AdminException("The copy could not be written: ${e.message}")
+    }
+    println("Copied the database to $target. Keep it with ${config.security.keyFile}: one is useless without the other.")
+}
+
+private fun report(findings: List<Finding>): Boolean {
+    for (finding in findings) println("${finding.level.mark}  ${finding.text}")
+    val problems = findings.count { it.level == Level.PROBLEM }
+    println(if (problems == 0) "\nNothing is wrong." else "\n$problems ${if (problems == 1) "problem" else "problems"} found.")
+    return problems == 0
 }
 
 private fun account(config: PanelConfig, command: String, name: String, password: () -> String) = PanelDatabase.open(config.database).use { db ->

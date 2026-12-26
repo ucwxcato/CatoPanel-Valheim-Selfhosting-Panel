@@ -15,6 +15,7 @@ import dev.catopanel.host.supervisor.SystemdSupervisor
 import java.io.IOException
 import java.net.DatagramSocket
 import java.nio.file.Path
+import kotlin.io.path.readLines
 import kotlin.io.path.readText
 
 /** Everything the panel does outside its own database. Tests replace all of it. All calls block. */
@@ -28,6 +29,7 @@ class HostSystem(
     val bootId: () -> String? = ::readBootId,
     val minFreeDiskBytes: Long = 5_000_000_000,
     val logRotations: Int = 5,
+    val reservedPorts: () -> Set<Int> = { emptySet() },
 ) {
     companion object {
         fun linux(config: PanelConfig): HostSystem {
@@ -36,6 +38,7 @@ class HostSystem(
                 paths, SystemdSupervisor(), LinuxResources(paths.root), if (config.thunderstore.enabled) Thunderstore() else TurnedOff,
                 { SafeRoot(paths.servers, it, paths.staging) },
                 minFreeDiskBytes = config.limits.minFreeDiskGb * 1_000_000_000L, logRotations = config.retention.consoleRotations,
+                reservedPorts = { readReservedPorts(Path.of(config.paths.reservedPorts)) },
             )
         }
     }
@@ -53,6 +56,12 @@ private fun udpPortBusy(port: Int): Boolean = try {
     false
 } catch (_: IOException) {
     true
+}
+
+fun readReservedPorts(file: Path): Set<Int> = try {
+    file.readLines().mapNotNull { it.substringBefore('#').trim().toIntOrNull() }.toSet()
+} catch (_: IOException) {
+    emptySet()
 }
 
 private fun readBootId(): String? = try {

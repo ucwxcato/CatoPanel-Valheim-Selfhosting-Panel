@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# The command "catopanel": ctl as the panel's own user, so that new files belong to the right one.
+set -euo pipefail
+[[ $EUID == 0 ]] || { echo 'Run this with sudo.' >&2; exit 1; }
+JAVA_HOME=$(sed -n 's/^JAVA_HOME=//p' /etc/catopanel/java.env)
+cd /
+# Copies of the database hold password hashes.
+umask 077
+exec setpriv --reuid=catopanel --regid=catopanel --init-groups env JAVA_HOME="$JAVA_HOME" HOME=/var/lib/catopanel \
+  /usr/lib/catopanel/ctl/bin/ctl --config /etc/catopanel/catopanel.yaml "$@"

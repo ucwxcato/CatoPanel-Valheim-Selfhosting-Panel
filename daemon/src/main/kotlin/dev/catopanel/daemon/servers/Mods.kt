@@ -17,6 +17,7 @@ import dev.catopanel.daemon.db.Mods
 import dev.catopanel.daemon.db.PanelDatabase
 import dev.catopanel.daemon.http.ProblemException
 import dev.catopanel.daemon.security.Clock
+import dev.catopanel.daemon.security.RateLimiter
 import dev.catopanel.daemon.security.sha256Hex
 import dev.catopanel.daemon.service.Actor
 import dev.catopanel.daemon.service.AuditOutcome
@@ -25,6 +26,7 @@ import dev.catopanel.daemon.service.conflict
 import dev.catopanel.daemon.service.invalid
 import dev.catopanel.daemon.service.liveServer
 import dev.catopanel.daemon.service.notFound
+import dev.catopanel.daemon.service.tooMany
 import dev.catopanel.host.fs.ChangedOnDisk
 import dev.catopanel.host.fs.FileRefused
 import dev.catopanel.host.fs.ServerFiles
@@ -228,6 +230,7 @@ class ModService(
 
     /** Each plan may download a lot. */
     private val planning = Semaphore(2)
+    private val tries = RateLimiter(10, 60_000, clock)
 
     /** For a mod on Thunderstore, by its name or address. */
     suspend fun plan(actor: Actor, serverId: String, wanted: String): PlanView {
@@ -267,6 +270,7 @@ class ModService(
     }
 
     private suspend fun planned(actor: Actor, serverId: String, build: suspend (Path, Map<String, HeldMod>) -> Pair<List<Part>, List<String>>): PlanView = planning.withPermit {
+        tries.hit(actor.userId)?.let { throw tooMany(it) }
         withContext(Dispatchers.IO) {
             // One per person and server. The one before it is not coming back.
             plans.values.filter { it.expiresAt <= clock.now() || it.userId == actor.userId && it.serverId == serverId }.forEach(::drop)

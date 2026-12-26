@@ -27,6 +27,8 @@ fun main() {
             panel.user("owner-$project", setOf(Scope.ADMIN))
             // One person may make 300 requests a minute, and the owner is near that already.
             panel.user("modder-$project", setOf(Scope.ADMIN))
+            panel.user("auditor-$project", setOf(Scope.ADMIN))
+            panel.user("watcher-$project", setOf(Scope.AUDIT_VIEW), mapOf(hall to RolePreset.OPERATOR.scopes))
             panel.user("reader-$project", servers = mapOf(
                 store to RolePreset.VIEWER.scopes + setOf(Scope.SERVER_LISTS_VIEW, Scope.SERVER_FILES_VIEW, Scope.SERVER_MODS_VIEW),
             ))

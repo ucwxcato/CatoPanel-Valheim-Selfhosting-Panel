@@ -24,7 +24,7 @@ class CtlTest {
         assertEquals(1, ctl("create-key"))
         assertEquals(first, key.readText())
 
-        assertEquals(1, ctl("create-owner", "Owner", password = "short"))
+        assertEquals(1, ctl("create-owner", "Owner", password = "password"))
         assertEquals(0, ctl("create-owner", "Owner"))
         assertEquals(1, ctl("create-owner", "OWNER"))
         assertEquals(0, ctl("reset-password", "owner", password = "four grey longships"))

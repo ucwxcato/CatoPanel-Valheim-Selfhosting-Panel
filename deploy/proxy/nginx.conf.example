@@ -1,0 +1,31 @@
+# CatoPanel behind nginx. Put this in /etc/nginx/sites-available/catopanel with your own name and certificate, link it
+# into sites-enabled, then: sudo nginx -t && sudo systemctl reload nginx
+server {
+    listen 80;
+    server_name panel.example.com;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    server_name panel.example.com;
+    ssl_certificate     /etc/letsencrypt/live/panel.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/panel.example.com/privkey.pem;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+
+    # The largest upload is 2 GB: a world, or a big file.
+    client_max_body_size 2g;
+
+    location / {
+        proxy_pass http://127.0.0.1:8420;
+        proxy_http_version 1.1;
+        # Replaced, not added to, so a visitor cannot pretend to be someone else.
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header Host $host;
+        # Uploads go straight to the panel, which checks them.
+        proxy_request_buffering off;
+        # The console and the status are one long answer. Without these two they arrive late, or are cut off.
+        proxy_buffering off;
+        proxy_read_timeout 1h;
+    }
+}

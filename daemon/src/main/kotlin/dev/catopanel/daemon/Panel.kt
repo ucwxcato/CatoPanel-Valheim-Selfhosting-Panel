@@ -4,6 +4,7 @@ import dev.catopanel.daemon.db.PanelDatabase
 import dev.catopanel.daemon.http.Api
 import dev.catopanel.daemon.http.Streams
 import dev.catopanel.daemon.http.accessRoutes
+import dev.catopanel.daemon.http.activityRoutes
 import dev.catopanel.daemon.http.authRoutes
 import dev.catopanel.daemon.http.fileRoutes
 import dev.catopanel.daemon.http.healthRoutes
@@ -28,6 +29,7 @@ import dev.catopanel.daemon.servers.PlayerListService
 import dev.catopanel.daemon.servers.SettingsService
 import dev.catopanel.daemon.servers.SftpService
 import dev.catopanel.daemon.service.AccessService
+import dev.catopanel.daemon.service.ActivityService
 import dev.catopanel.daemon.service.AuthService
 import dev.catopanel.daemon.service.InviteService
 import io.ktor.http.HttpHeaders
@@ -44,6 +46,7 @@ import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import java.nio.file.Path
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -53,6 +56,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import org.slf4j.LoggerFactory
 
 val PanelJson = Json { encodeDefaults = true; explicitNulls = false }
 
@@ -65,11 +69,14 @@ class Services(
     clock: Clock = Clock(),
     pace: Pace = Pace(),
     sftpConfig: SftpConfig = SftpConfig(),
+    retention: RetentionConfig = RetentionConfig(),
 ) : AutoCloseable {
+    private val log = LoggerFactory.getLogger(javaClass)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val auth = AuthService(database, key, hasher, clock)
     val access = AccessService(database, clock)
     val invites = InviteService(database, auth, hasher, clock)
+    val activity = ActivityService(database, clock, retention.auditDays)
     val requests = RateLimiter(300, 60_000, clock)
     val monitor = Monitor(database, key, host, clock, pace)
     val lifecycle = Lifecycle(database, key, clock, host, monitor, scope)
@@ -89,6 +96,12 @@ class Services(
             while (true) {
                 delay(60_000)
                 mods.dropExpired()
+            }
+        }
+        scope.launch {
+            while (true) {
+                try { val _ = activity.dropOld() } catch (e: CancellationException) { throw e } catch (e: Exception) { log.warn("Old activity was not deleted", e) }
+                delay(24 * 3_600_000L)
             }
         }
     }
@@ -125,6 +138,7 @@ fun Application.panel(config: PanelConfig, database: PanelDatabase, services: Se
             fileRoutes(api, services.files, services.lists)
             sftpRoutes(api, services.sftp)
             modRoutes(api, services.mods)
+            activityRoutes(api, services.activity)
         }
         webApp(Path.of(config.web.root))
     }

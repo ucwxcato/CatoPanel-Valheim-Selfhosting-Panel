@@ -21,6 +21,7 @@ tags:
   - name: settings
   - name: files
   - name: mods
+  - name: activity
   - name: streams
 
 paths:
@@ -196,7 +197,7 @@ paths:
               required: [currentPassword, newPassword]
               properties:
                 currentPassword: { type: string, maxLength: 1024 }
-                newPassword: { type: string, minLength: 12, maxLength: 256 }
+                newPassword: { type: string, minLength: 1, maxLength: 256 }
       responses:
         "204": { description: Changed. All other sessions have ended. }
         "400": { $ref: "#/components/responses/Problem" }
@@ -473,7 +474,7 @@ paths:
               properties:
                 token: { type: string, maxLength: 128 }
                 username: { type: string, minLength: 3, maxLength: 32 }
-                password: { type: string, minLength: 12, maxLength: 256 }
+                password: { type: string, minLength: 1, maxLength: 256 }
       responses:
         "200":
           description: The account exists and is signed in.
@@ -1577,6 +1578,42 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
 
+  /audit:
+    get:
+      operationId: listActivity
+      tags: [activity]
+      x-scope: audit.view
+      parameters:
+        - { name: group, in: query, required: false, schema: { $ref: "#/components/schemas/ActivityGroup" } }
+        - { name: before, in: query, required: false, description: "`next` of the page before.", schema: { type: string } }
+      responses:
+        "200":
+          description: 50 entries at most, newest first.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ActivityPage" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+  /servers/{serverId}/audit:
+    parameters: [{ $ref: "#/components/parameters/ServerId" }]
+    get:
+      operationId: listServerActivity
+      tags: [activity]
+      x-scope: server.audit.view
+      parameters:
+        - { name: group, in: query, required: false, schema: { $ref: "#/components/schemas/ActivityGroup" } }
+        - { name: before, in: query, required: false, description: "`next` of the page before.", schema: { type: string } }
+      responses:
+        "200":
+          description: 50 entries at most, newest first.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ActivityPage" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
     session: { type: apiKey, in: cookie, name: __Host-cato }
@@ -2201,3 +2238,29 @@ components:
         message: { type: string, description: "Plain sentence for the user, for example why it failed." }
         startedAt: { $ref: "#/components/schemas/EpochMillis" }
         finishedAt: { $ref: "#/components/schemas/EpochMillis" }
+    ActivityGroup:
+      type: string
+      description: PROBLEMS is everything that was refused or did not work.
+      enum: [SERVER, SETTINGS, PLAYERS, MODS, FILES, PEOPLE, SIGN_IN, PROBLEMS]
+    ActivityPage:
+      type: object
+      additionalProperties: false
+      required: [events]
+      properties:
+        events: { type: array, items: { $ref: "#/components/schemas/ActivityEvent" } }
+        next: { type: string, description: Send as `before` to get older entries. Absent at the end. }
+    ActivityEvent:
+      type: object
+      additionalProperties: false
+      required: [id, at, actor, action, outcome, details]
+      properties:
+        id: { type: string }
+        at: { $ref: "#/components/schemas/EpochMillis" }
+        actor: { type: string }
+        ip: { type: string, description: Only in the list for the whole panel. }
+        serverId: { type: string }
+        serverName: { type: string, description: Also known after the server was deleted. }
+        action: { type: string, description: "Such as `mods.install`. For something a person may not do, the route they tried." }
+        target: { type: string }
+        outcome: { type: string, enum: [OK, FAILED, DENIED] }
+        details: { type: object, additionalProperties: { type: array, items: { type: string } } }

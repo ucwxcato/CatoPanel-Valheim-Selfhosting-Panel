@@ -82,6 +82,45 @@ class ModTest {
     private fun disk(): Map<String, String> = Files.walk(root).use { all -> all.filter { it.isRegularFile() }.toList() }.associate { "${root.relativize(it)}".replace('\\', '/') to it.readText() }.toSortedMap()
 
     @Test
+    fun `planning is limited, because each plan downloads`() = panel.test {
+        val owner = ready()
+        repeat(10) { assertEquals("400 BAD_MOD", owner.send("POST", "/servers/$hall/mods/plan", """{"package":"A-Nothing"}""").code()) }
+        assertEquals("429 RATE_LIMITED", owner.send("POST", "/servers/$hall/mods/plan", """{"package":"A-Lib"}""").code())
+        now += 61_000
+        val _ = owner.plan("A-Lib")
+    }
+
+    /** A full disk under the database. Every change must fail before it touches a file. */
+    @Test
+    fun `when the database cannot be written, no file changes`() = panel.test {
+        val owner = ready()
+        val _ = owner.add("A-Boats-1.0.0")
+        val boats = owner.mods().mod("Boats").text("id")
+        val plan = owner.plan("A-Boats-2.0.0")
+        val before = disk()
+        val launch = paths.launchFile(hall).takeIf { it.exists() }?.readText()
+        val config = "game/BepInEx/config/boats.cfg"
+        suspend fun readOnly(on: Boolean) = db.query { (connection.connection as java.sql.Connection).createStatement().use { it.execute("PRAGMA query_only = ${if (on) 1 else 0}") } }
+        readOnly(true)
+        val answers = listOf(
+            owner.install(plan),
+            owner.send("PUT", "/servers/$hall/mods/$boats/enabled", """{"enabled":false}"""),
+            owner.send("DELETE", "/servers/$hall/mods/$boats"),
+            owner.send("PUT", "/servers/$hall/files/content?path=$config", """{"text":"x"}""", mapOf("If-Match" to dev.catopanel.host.fs.ServerFiles.sha256("[A]\n".toByteArray()))),
+            owner.send("POST", "/servers/$hall/files/delete", """{"path":"$config"}"""),
+            owner.send("PUT", "/servers/$hall/lists/BANNED", """{"add":["76561190000000001"]}""", mapOf("If-Match" to "none")),
+            owner.send("POST", "/servers/$hall/actions/start"),
+        ).map { it.status.value }
+        readOnly(false)
+        assertTrue(answers.all { it >= 400 }, "$answers")
+        assertEquals(before, disk())
+        assertEquals(launch, paths.launchFile(hall).takeIf { it.exists() }?.readText())
+        assertEquals("STOPPED", live(hall) { true }.state)
+        // And everything works again once there is room.
+        assertEquals("200 ", owner.send("PUT", "/servers/$hall/mods/$boats/enabled", """{"enabled":false}""").code())
+    }
+
+    @Test
     fun `shows what a mod brings, and installs exactly that`() = panel.test {
         val owner = ready()
         val before = disk()

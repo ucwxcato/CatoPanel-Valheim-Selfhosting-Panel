@@ -84,7 +84,7 @@ function Password() {
       <h2 className="mb-3">Password</h2>
       <form className="grid gap-4" onSubmit={form.submit}>
         <TextField label="Current password" type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} error={form.fieldErrors["currentPassword"]} />
-        <TextField label="New password" hint="At least 12 characters. A few unrelated words work well." type="password" autoComplete="new-password" required minLength={12} maxLength={256} value={next} onChange={(e) => setNext(e.target.value)} error={form.fieldErrors["newPassword"]} />
+        <TextField label="New password" hint="A few unrelated words work well." type="password" autoComplete="new-password" required maxLength={256} value={next} onChange={(e) => setNext(e.target.value)} error={form.fieldErrors["newPassword"]} />
         <FormProblem problem={form.problem} />
         <Button type="submit" busy={form.busy} className="justify-self-start">Change password</Button>
       </form>

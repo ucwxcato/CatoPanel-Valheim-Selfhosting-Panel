@@ -129,7 +129,7 @@ class SignInTest {
         val there = signedIn("Owner")
         fun body(current: String, new: String) = """{"currentPassword":"$current","newPassword":"$new"}"""
         assertEquals("""{"currentPassword":"This is not your current password."}""", here.send("POST", "/auth/password", body("nope", "a much better one")).json().at("fieldErrors").toString())
-        for (weak in listOf("short", "password123456", "P4ssw0rd!2024", "123456789012", "qwertyuiopas", "aaaaaaaaaaaaaa", "my-owner-pass-1", "valheim-2024")) {
+        for (weak in listOf("aaaa", "password123456", "P4ssw0rd!2024", "123456789012", "qwertyuiopas", "aaaaaaaaaaaaaa", "my-owner-pass-1", "valheim-2024")) {
             now += 61_000
             assertEquals("400 INVALID_INPUT", here.send("POST", "/auth/password", body(PASSWORD, weak)).code(), weak)
         }

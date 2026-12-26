@@ -8,16 +8,34 @@ User=catopanel
 Group=catopanel
 SupplementaryGroups=valheim
 UMask=0007
+# Written by the installer: which Java to use.
+EnvironmentFile=-/etc/catopanel/java.env
+# Enough for many servers and viewers. Running out ends the panel, and systemd starts it again. Games are not affected.
+Environment=JAVA_OPTS="-Xmx512m -XX:+ExitOnOutOfMemoryError"
 ExecStart=/usr/lib/catopanel/daemon/bin/daemon --config /etc/catopanel/catopanel.yaml
 Restart=on-failure
 RestartSec=5
+# A wrong config does not get better by trying again.
+RestartPreventExitStatus=64 78
+# What Java answers when it is asked to stop.
+SuccessExitStatus=143
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
 RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
 ReadWritePaths=/var/lib/catopanel /srv/catopanel /var/log/catopanel
 
 [Install]

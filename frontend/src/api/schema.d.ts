@@ -1254,6 +1254,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/servers/{serverId}/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        get: operations["listServerActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1734,6 +1768,34 @@ export interface components {
             message?: string;
             startedAt: components["schemas"]["EpochMillis"];
             finishedAt?: components["schemas"]["EpochMillis"];
+        };
+        /**
+         * @description PROBLEMS is everything that was refused or did not work.
+         * @enum {string}
+         */
+        ActivityGroup: "SERVER" | "SETTINGS" | "PLAYERS" | "MODS" | "FILES" | "PEOPLE" | "SIGN_IN" | "PROBLEMS";
+        ActivityPage: {
+            events: components["schemas"]["ActivityEvent"][];
+            /** @description Send as `before` to get older entries. Absent at the end. */
+            next?: string;
+        };
+        ActivityEvent: {
+            id: string;
+            at: components["schemas"]["EpochMillis"];
+            actor: string;
+            /** @description Only in the list for the whole panel. */
+            ip?: string;
+            serverId?: string;
+            /** @description Also known after the server was deleted. */
+            serverName?: string;
+            /** @description Such as `mods.install`. For something a person may not do, the route they tried. */
+            action: string;
+            target?: string;
+            /** @enum {string} */
+            outcome: "OK" | "FAILED" | "DENIED";
+            details: {
+                [key: string]: string[];
+            };
         };
     };
     responses: {
@@ -4037,6 +4099,63 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Mods"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    listActivity: {
+        parameters: {
+            query?: {
+                group?: components["schemas"]["ActivityGroup"];
+                /** @description `next` of the page before. */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 50 entries at most, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityPage"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
+    listServerActivity: {
+        parameters: {
+            query?: {
+                group?: components["schemas"]["ActivityGroup"];
+                /** @description `next` of the page before. */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                serverId: components["parameters"]["ServerId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 50 entries at most, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityPage"];
                 };
             };
             400: components["responses"]["Problem"];

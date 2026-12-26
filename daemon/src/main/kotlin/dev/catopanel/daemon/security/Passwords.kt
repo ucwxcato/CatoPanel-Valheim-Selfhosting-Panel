@@ -61,10 +61,9 @@ fun passwordProblem(password: String, username: String): String? {
     // "P4ssw0rd!2024" is still "password" with little added.
     val readings = listOf(lower, lower.map { LOOKALIKES[it] ?: it }.joinToString(""))
     val common = isSequence(lower) || readings.any { text ->
-        text.filter(Char::isLetter) in COMMON || COMMON.any { text.replace(it, "").length <= 5 }
+        text.filter(Char::isLetter) in COMMON || COMMON.any { it in text && text.replace(it, "").length <= 5 }
     }
     return when {
-        password.codePointCount(0, password.length) < 12 -> "Use at least 12 characters."
         password.length > 256 -> "Use at most 256 characters."
         username.length >= 3 && username.lowercase() in lower -> "Do not use your user name in the password."
         lower.toSet().size < 5 -> "Use more different characters."

@@ -10,10 +10,14 @@ plugins {
 val catalog = libs
 
 subprojects {
+    // Windows allows 8191 characters in a line, and the list of all libraries is longer.
+    tasks.withType<CreateStartScripts>().configureEach {
+        doLast { windowsScript.writeText(windowsScript.readText().replace(Regex("(?m)^set CLASSPATH=.*$"), Regex.escapeReplacement("set CLASSPATH=%APP_HOME%\\lib\\*"))) }
+    }
     apply(plugin = "org.jetbrains.kotlin.jvm")
 
     group = "dev.catopanel"
-    version = "0.1.0"
+    version = providers.gradleProperty("panelVersion").getOrElse("0.1.0")
 
     dependencyLocking { lockAllConfigurations() }
 
@@ -26,6 +30,7 @@ subprojects {
             allWarningsAsErrors = true
         }
     }
+    tasks.withType<Jar>().configureEach { manifest { attributes("Implementation-Version" to project.version) } }
     tasks.withType<JavaCompile>().configureEach { options.release = 21 }
 
     dependencies {
@@ -77,3 +82,36 @@ val checkPins = tasks.register("checkPins") {
     }
 }
 tasks.named("check") { dependsOn(checkPins) }
+
+// What people install: build/release/catopanel-<version>.tar.gz. Build the frontend first.
+tasks.register<Tar>("release") {
+    group = "distribution"
+    val version = project(":daemon").version.toString()
+    archiveFileName = "catopanel-$version.tar.gz"
+    destinationDirectory = layout.buildDirectory.dir("release")
+    compression = Compression.GZIP
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+    val web = layout.projectDirectory.dir("frontend/dist")
+    doFirst { check(web.file("index.html").asFile.exists()) { "Build the frontend first: npm --prefix frontend ci && npm --prefix frontend run build" } }
+
+    val versionFile = resources.text.fromString("$version\n")
+    // The same on Windows, where files have no such permissions.
+    dirPermissions { unix("755") }
+    filePermissions { unix("644") }
+    into("catopanel-$version") {
+        from(versionFile) { rename { "VERSION" } }
+        for (program in listOf("daemon", "ctl")) from(project(":$program").tasks.named("installDist")) {
+            into(program)
+            exclude("**/*.bat")
+            eachFile { if (relativePath.parent?.lastName == "bin") permissions { unix("755") } }
+        }
+        from(web) { into("web") }
+        from("deploy/systemd") { into("systemd") }
+        from("deploy/polkit") { into("polkit") }
+        from("deploy/proxy") { into("proxy") }
+        from("deploy/bin") { include("cato-launch", "cato-steamcmd", "catopanel"); filePermissions { unix("755") } }
+        from("deploy") { include("install.sh", "uninstall.sh"); filePermissions { unix("755") } }
+        from("DOCS/GUIDE.md", "SECURITY.md")
+    }
+}

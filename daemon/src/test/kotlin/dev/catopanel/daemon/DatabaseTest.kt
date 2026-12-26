@@ -28,6 +28,7 @@ import org.jetbrains.exposed.v1.core.TextColumnType
 import org.jetbrains.exposed.v1.core.VarCharColumnType
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
@@ -38,6 +39,8 @@ import java.nio.file.Path
 import java.sql.Connection
 import java.sql.ResultSet
 import java.sql.SQLException
+import kotlin.io.path.exists
+import kotlin.io.path.getLastModifiedTime
 
 /** The same tests on both databases, because the SQL must work on both. */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -204,6 +207,36 @@ class SqliteDatabaseTest : DatabaseTest() {
         // Static, because the database opens before instance fields are filled in.
         @TempDir
         lateinit var dir: Path
+    }
+
+    private fun sql(config: DatabaseConfig, vararg statements: String) = java.sql.DriverManager.getConnection(config.url).use { c -> c.createStatement().use { s -> statements.forEach { s.execute(it) } } }
+
+    @Test
+    fun `a copy is kept before a new version changes the tables, and only then`() {
+        val config = DatabaseConfig("jdbc:sqlite:${dir.resolve("old.db")}")
+        val copy = dir.resolve("backups/before-dev.db")
+        PanelDatabase.open(config).close()
+        assertFalse(copy.exists(), "a new database needs no copy")
+        // As it was before the last migration.
+        sql(config, "DROP INDEX ix_audit_events_at", "DELETE FROM flyway_schema_history WHERE version = '5'", "INSERT INTO users VALUES ('u1', 'a', 'a', 'h', NULL, 1, 1)")
+        PanelDatabase.open(config).close()
+        assertTrue(copy.exists())
+        java.sql.DriverManager.getConnection("jdbc:sqlite:$copy").use { c ->
+            fun one(sql: String) = c.createStatement().use { it.executeQuery(sql).use { r -> r.next(); r.getString(1) } }
+            assertEquals("a", one("SELECT username FROM users"))
+            assertEquals("4", one("SELECT max(CAST(version AS INTEGER)) FROM flyway_schema_history"))
+        }
+        val first = copy.getLastModifiedTime()
+        PanelDatabase.open(config).close()
+        assertEquals(first, copy.getLastModifiedTime())
+    }
+
+    @Test
+    fun `a database from a newer version is refused and left alone`() {
+        val config = DatabaseConfig("jdbc:sqlite:${dir.resolve("future.db")}")
+        PanelDatabase.open(config).close()
+        sql(config, "INSERT INTO flyway_schema_history SELECT 99, '99', 'later', type, 'V99__later.sql', checksum, installed_by, installed_on, 1, 1 FROM flyway_schema_history WHERE version = '1'")
+        assertThrows(ConfigException::class.java) { PanelDatabase.open(config) }
     }
 }
 

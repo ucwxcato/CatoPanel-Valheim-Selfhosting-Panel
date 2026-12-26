@@ -25,6 +25,8 @@ export type Mods = Schemas["Mods"];
 export type Mod = Schemas["Mod"];
 export type ModPlan = Schemas["ModPlan"];
 export type ClientLabel = Schemas["ClientLabel"];
+export type ActivityGroup = Schemas["ActivityGroup"];
+export type ActivityEvent = Schemas["ActivityEvent"];
 export type ConsoleLines = Schemas["ConsoleLines"];
 
 export class ProblemError extends Error {

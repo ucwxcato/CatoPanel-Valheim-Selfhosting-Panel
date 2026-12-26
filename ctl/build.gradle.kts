@@ -9,4 +9,5 @@ application {
 dependencies {
     implementation(project(":daemon"))
     implementation(libs.coroutines.core)
+    implementation(libs.serialization.json)
 }

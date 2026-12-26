@@ -68,11 +68,12 @@ class TestPanel(dir: Path, private val realTime: Boolean = false, private val pa
     val packages = FakePackages()
     @Volatile var busyPort = 0
     @Volatile var freeDisk: Long? = null
+    @Volatile var reservedPorts = emptySet<Int>()
     @Volatile var bootId = "boot-1"
 
     private fun host() = HostSystem(
         paths, systemd, object : Resources by systemd { override fun host() = systemd.host().let { it.copy(diskFree = freeDisk ?: it.diskFree) } },
-        packages, { files(PlainFiles(paths.servers, it)) }, { it == busyPort }, { bootId },
+        packages, { files(PlainFiles(paths.servers, it)) }, { it == busyPort }, { bootId }, reservedPorts = { reservedPorts },
     )
     private fun newServices() = Services(db, key, host(), hasher, clock, pace, sftp)
     var services = newServices()

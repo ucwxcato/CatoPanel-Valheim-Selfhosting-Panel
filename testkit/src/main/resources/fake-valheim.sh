@@ -7,6 +7,7 @@ set -uo pipefail
 FAKE_READY_DELAY=${FAKE_READY_DELAY:-0}     # seconds before the readiness lines
 FAKE_NEVER_READY=${FAKE_NEVER_READY:-0}     # 1: never print them
 FAKE_FLOOD_LINES=${FAKE_FLOOD_LINES:-0}     # numbered lines printed as fast as possible
+FAKE_LINES_PER_SECOND=${FAKE_LINES_PER_SECOND:-0} # numbered lines, for as long as it runs
 FAKE_IGNORE_SIGINT=${FAKE_IGNORE_SIGINT:-0} # 1: does not stop when asked
 FAKE_STOP_DELAY=${FAKE_STOP_DELAY:-0}       # seconds a save takes
 FAKE_SPAWN_CHILD=${FAKE_SPAWN_CHILD:-0}     # 1: leaves a child process behind
@@ -61,5 +62,14 @@ fi
 if [[ -n $FAKE_CRASH_AFTER ]]; then
   pause "$FAKE_CRASH_AFTER"
   exit 139
+fi
+if ((FAKE_LINES_PER_SECOND > 0)); then
+  # Ten times a second, by the clock, so that a slow machine catches up instead of falling behind.
+  start=${EPOCHREALTIME/./} number=0
+  while :; do
+    due=$(((${EPOCHREALTIME/./} - start) * FAKE_LINES_PER_SECOND / 1000000))
+    while ((number < due)); do printf 'load %d Failed to place all GoblinHut03, placed 0 out of 10\n' $((++number)); done
+    pause 0.1
+  done
 fi
 while :; do pause 1; done

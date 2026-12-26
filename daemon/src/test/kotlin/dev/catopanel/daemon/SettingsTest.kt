@@ -216,6 +216,20 @@ class SettingsTest {
         assertEquals("202 ", owner.send("POST", "/servers", """{"name":"Fourth","world":"Midgard","password":"longships","port":2456}""").code())
     }
 
+    /** On a machine where PufferPanel also runs games, a stopped one still owns its ports. */
+    @Test
+    fun `ports kept for something else are not used, but a server keeps the ones it has`() = panel.test {
+        val owner = owner()
+        reservedPorts = setOf(2456, 2457, 2458, 2459, 2461)
+        val offered = owner.send("GET", "/servers/defaults").json().text("port").toInt()
+        assertTrue(offered !in reservedPorts && offered + 1 !in reservedPorts, "$offered")
+        for (port in listOf(2458, 2460)) {
+            assertEquals(setOf("port"), fields(owner.send("POST", "/servers", """{"name":"Third","world":"Midgard","password":"longships","port":$port}""")), "$port")
+            assertEquals(setOf("port"), fields(owner.draft("port" to port)), "$port")
+        }
+        owner.change("backups" to 9)
+    }
+
     @Test
     fun `going back to what applies leaves no draft, and discarding brings the password back too`() = panel.test {
         val owner = owner()

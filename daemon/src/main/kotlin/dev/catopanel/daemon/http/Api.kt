@@ -55,6 +55,8 @@ class ApiCall(val call: ApplicationCall, val client: Client, private val signedI
     fun path(name: String): String = checkNotNull(call.parameters[name])
     fun query(name: String): String = call.request.queryParameters[name] ?: throw badRequest()
 
+    fun optional(name: String): String? = call.request.queryParameters[name]
+
     suspend inline fun <reified T : Any> respond(value: T) = call.respond(value)
     suspend fun done() = call.respond(HttpStatusCode.NoContent)
 

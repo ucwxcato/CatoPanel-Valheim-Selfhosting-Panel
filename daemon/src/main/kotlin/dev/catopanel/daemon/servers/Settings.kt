@@ -232,7 +232,7 @@ class SettingsService(
     }
 
     /** Call inside a transaction. */
-    private fun facts(serverId: String, disk: Disk) = InstallFacts(serverId, host.serversRoot(), disk.pack, portsOfOthers(serverId), worlds = disk.worlds, clientMods = clientMods(serverId))
+    private fun facts(serverId: String, disk: Disk) = InstallFacts(serverId, host.serversRoot(), disk.pack, portsOfOthers(serverId) + (host.reservedPorts() - ownPorts(serverId)), worlds = disk.worlds, clientMods = clientMods(serverId))
 
     /** Call inside a transaction. */
     private fun load(serverId: String): Saved {

@@ -16,6 +16,8 @@ export function Console({ serverId, state }: { serverId: string; state: Server["
   const [chosen, setChosen] = useState<Choice | null>(null);
   const choice = chosen ?? (state === "INSTALLING" || state === "INSTALL_FAILED" ? "steamcmd" : "all");
   const drawer = useRef<HTMLElement>(null);
+  const [share, setShare] = useState(35);
+  const measure = () => { if (drawer.current) setShare(Math.round((100 * drawer.current.offsetHeight) / window.innerHeight)); };
   const toggle = <Button className="ml-auto" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide console" : "Show console"}</Button>;
   return (
     <section ref={drawer} className={open ? "console" : "console console-shut"} aria-label="Console">
@@ -30,13 +32,19 @@ export function Console({ serverId, state }: { serverId: string; state: Server["
             // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
             tabIndex={0}
             aria-orientation="horizontal"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={share}
+            aria-valuetext={`${share}% of the window`}
             aria-label="Resize the console with the up and down arrow keys"
             onKeyDown={(event) => {
               const step = event.key === "ArrowUp" ? 30 : event.key === "ArrowDown" ? -30 : 0;
               if (!step || !drawer.current) return;
               event.preventDefault();
               resize(drawer.current, drawer.current.offsetHeight + step);
+              measure();
             }}
+            onFocus={measure}
             onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
             onPointerMove={(event) => {
               if (drawer.current && event.currentTarget.hasPointerCapture(event.pointerId)) resize(drawer.current, window.innerHeight - event.clientY);

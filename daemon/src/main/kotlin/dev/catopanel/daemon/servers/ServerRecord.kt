@@ -95,6 +95,9 @@ fun nextRevision(serverId: String): Int {
 }
 
 /** Call inside a transaction. */
+fun ownPorts(serverId: String): Set<Int> = ServerPorts.selectAll().where { ServerPorts.serverId eq serverId }.map { it[ServerPorts.port] }.toSet()
+
+/** Call inside a transaction. */
 fun portsOfOthers(serverId: String): Set<Int> = ServerPorts.selectAll().where { ServerPorts.serverId neq serverId }.map { it[ServerPorts.port] }.toSet()
 
 /** Call inside a transaction. Changes when mods are added, removed, switched or updated. */

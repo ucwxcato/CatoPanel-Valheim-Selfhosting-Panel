@@ -68,7 +68,7 @@ function NewAccount({ token, onDone }: { token: string; onDone: () => void }) {
   return (
     <form className="grid gap-4" onSubmit={form.submit}>
       <TextField label="Choose a user name" autoComplete="username" autoCapitalize="none" spellCheck={false} required minLength={3} maxLength={32} value={username} onChange={(e) => setUsername(e.target.value)} error={form.fieldErrors["username"]} />
-      <TextField label="Choose a password" hint="At least 12 characters. A few unrelated words work well." type="password" autoComplete="new-password" required minLength={12} maxLength={256} value={password} onChange={(e) => setPassword(e.target.value)} error={form.fieldErrors["password"]} />
+      <TextField label="Choose a password" hint="A few unrelated words work well." type="password" autoComplete="new-password" required maxLength={256} value={password} onChange={(e) => setPassword(e.target.value)} error={form.fieldErrors["password"]} />
       <FormProblem problem={form.problem} />
       <Button look="primary" type="submit" busy={form.busy} className="justify-self-start">Create account</Button>
     </form>

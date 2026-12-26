@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Navigate, NavLink, useParams } from "react-router";
 import { Access } from "../access/Access";
+import { Activity } from "../activity/Activity";
 import { api, toProblem, unwrap, type ServerDetail, type Stats, type StatsUpdate } from "../api/client";
 import { useTitle } from "../app/feedback";
 import { useEvents } from "../app/live";
@@ -66,6 +67,7 @@ function Live({ server, tab }: { server: ServerDetail; tab: string | undefined }
     ...(can(me, "server.mods.view", id) ? [["mods", "Mods"] as const] : []),
     ...(can(me, "server.files.view", id) ? [["files", "Files"] as const] : []),
     ...(can(me, "server.users.view", id) ? [["access", "Access"] as const] : []),
+    ...(can(me, "server.audit.view", id) ? [["activity", "Activity"] as const] : []),
   ];
   if (tab !== undefined && !tabs.some(([name]) => name === tab)) return <Navigate to={`/servers/${id}`} replace />;
   return (
@@ -98,6 +100,7 @@ function Live({ server, tab }: { server: ServerDetail; tab: string | undefined }
         {tab === "players" && <Players serverId={id} />}
         {tab === "mods" && <Mods server={server} />}
         {tab === "files" && <Files server={server} />}
+        {tab === "activity" && <Activity serverId={id} />}
         {tab === undefined && <Overview server={server} />}
       </div>
       <div className="dock">

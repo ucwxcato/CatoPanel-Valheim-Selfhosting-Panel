@@ -60,7 +60,7 @@ internal fun validate(settings: ServerSettings, install: InstallFacts): Validati
 
     range("port", "Port", settings.port, 1024..65534)
     listOf(settings.port, settings.port + 1).firstOrNull { it in install.portsInUse }?.let {
-        error("port", "port_in_use", "Port $it is used by another server. Each server needs its port and the next one.")
+        error("port", "port_in_use", "Port $it belongs to another server. Each server needs its port and the next one.")
     }
 
     range("saveIntervalSeconds", "Save interval", settings.saveIntervalSeconds, 60..86400)

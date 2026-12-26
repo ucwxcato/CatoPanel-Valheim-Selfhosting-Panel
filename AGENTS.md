@@ -39,6 +39,7 @@ Stop test servers and build daemons as soon as a test is done, then run `wsl --t
 | `ctl/` | Admin command line |
 | `frontend/` | React app |
 | `deploy/` | systemd units, polkit rule, launchers, proxy examples, installer |
+| `DOCS/GUIDE.md` | For the person who runs the panel. Keep it true when a command, path or screen changes |
 | `testkit/` | Fake Valheim server and fake supervisor |
 
 `daemon/servers/` runs the servers: `Lifecycle` (operations), `Monitor` (live state), `ConsoleLog` (shared log buffer), `Mods` (mod changes, each a journalled list of renames). `testkit/linux/` installs the working tree on `cato-test`.
@@ -58,6 +59,7 @@ npm --prefix frontend run e2e:built      # the same on the built files, with the
 npm --prefix frontend run api:generate   # after changing openapi.yaml
 ./gradlew resolveAll --write-locks       # after changing a library version
 ./gradlew :daemon:run --args="--config dev.yaml"
+npm --prefix frontend run build && ./gradlew release  # build/release/catopanel-<version>.tar.gz; -PpanelVersion=x sets the version
 ./gradlew :core:test -PupdateGoldens     # rewrites expected launch files; review the diff
 bash deploy/bin/test-cato-launch.sh      # Linux only
 sudo ./gradlew :daemon:linuxTest         # cato-test only; replaces the CatoPanel installed there

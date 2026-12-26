@@ -474,6 +474,58 @@ class SystemTest {
         }
     }
 
+    /** The plan's load: 100,000 lines a minute and 10 people watching, one of them on a very slow connection. CATO_LOAD_MINUTES makes it longer. */
+    @Test
+    fun `a flood of log lines reaches every viewer whole, and the panel's memory stays level`() {
+        val minutes = System.getenv("CATO_LOAD_MINUTES")?.toInt() ?: 1
+        val id = running("FAKE_LINES_PER_SECOND=1700")
+        val ending = java.util.concurrent.atomic.AtomicBoolean()
+        val seen = java.util.concurrent.ConcurrentHashMap<Int, Pair<Int, Int>>() // viewer to lines and highest number
+        val wrong = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        val number = Regex(""""text":"load (\d+) """)
+        val viewers = (0 until 10).map { viewer ->
+            kotlin.concurrent.thread(isDaemon = true) {
+                val request = HttpRequest.newBuilder(URI("$base/api/v1/servers/$id/console/stream")).header("Cookie", cookie).build()
+                http.send(request, HttpResponse.BodyHandlers.ofInputStream()).body().bufferedReader().use { reader ->
+                    var last = 0
+                    var count = 0
+                    while (!ending.get()) {
+                        val line = reader.readLine() ?: break
+                        if (viewer == 9) Thread.sleep(400)
+                        if (viewer != 9 && line == "event: gap") wrong += "viewer $viewer lost lines after $last"
+                        for (match in number.findAll(line)) {
+                            val now = match.groupValues[1].toInt()
+                            if (now <= last || (viewer != 9 && last != 0 && now != last + 1)) wrong += "viewer $viewer got $now after $last"
+                            last = now
+                            count++
+                        }
+                        seen[viewer] = count to last
+                    }
+                }
+            }
+        }
+        val process = sh("systemctl", "show", "--value", "-p", "MainPID", "catopanel")
+        fun memory() = Path.of("/proc/$process/status").readText().lines().first { it.startsWith("VmRSS") }.filter(Char::isDigit).toInt() / 1024
+        fun ticks() = Path.of("/proc/$process/stat").readText().substringAfterLast(')').trim().split(' ').let { it[11].toLong() + it[12].toLong() }
+        val used = ArrayList<Int>()
+        val before = ticks()
+        val end = System.nanoTime() + TimeUnit.MINUTES.toNanos(minutes.toLong())
+        while (System.nanoTime() < end) { Thread.sleep(5_000); used += memory() }
+        val processor = (ticks() - before).toDouble() / (minutes * 60)
+        // Whatever the load, a click must still be answered.
+        val slowest = (1..20).maxOf { val start = System.nanoTime(); assertEquals("RUNNING", state(id)); (System.nanoTime() - start) / 1_000_000 }
+        val written = bash("ls /var/log/catopanel/servers/$id; du -sm /var/log/catopanel/servers/$id")
+        ending.set(true)
+        assertEquals("202", act(id, "stop"))
+        waitFor(id, "STOPPED")
+        viewers.forEach { it.join(3_000) }
+        println("LOAD minutes=$minutes viewers=$seen memory MB=$used processor=${processor.toInt()}% of a core, slowest answer=$slowest ms, log=${written.lines()}")
+        assertEquals(emptyList<String>(), wrong.toList().take(5))
+        assertTrue((0 until 9).all { checkNotNull(seen[it]).first > 95_000 * minutes }, "$seen")
+        assertTrue(used.last() < 900 && used.last() - used[used.size / 2] < 150, "$used")
+        assertTrue(slowest < 1_000, "$slowest ms")
+    }
+
     @Test
     fun `usage agrees with what the kernel says about the process`() {
         val id = running()

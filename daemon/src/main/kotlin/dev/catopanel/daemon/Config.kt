@@ -58,15 +58,23 @@ data class SftpConfig(
     val hostKeyFile: String = "/var/lib/catopanel/sftp_host_key",
 )
 
-/** The units in `deploy/` have these paths written in them, so changing them only makes sense for development. */
+/**
+ * The units in `deploy/` have these paths written in them, so changing them only makes sense for development.
+ *
+ * @property reservedPorts one port on each line, for games that something else runs here, also while they are stopped
+ */
 @Serializable
-data class PathsConfig(val root: String = "/srv/catopanel", val logs: String = "/var/log/catopanel")
+data class PathsConfig(
+    val root: String = "/srv/catopanel",
+    val logs: String = "/var/log/catopanel",
+    val reservedPorts: String = "/etc/catopanel/reserved-ports",
+)
 
 @Serializable
 data class LimitsConfig(val minFreeDiskGb: Int = 5)
 
 @Serializable
-data class RetentionConfig(val consoleRotations: Int = 5)
+data class RetentionConfig(val auditDays: Int = 180, val consoleRotations: Int = 5)
 
 @Serializable
 data class ThunderstoreConfig(val enabled: Boolean = true)
@@ -104,6 +112,7 @@ fun validate(config: PanelConfig) {
     if (config.sftp.port !in 1..65535) throw ConfigException("sftp.port must be from 1 to 65535")
     if (config.sftp.publicHost?.matches(HOST) == false) throw ConfigException("sftp.publicHost must be a host name or address, without a port")
     if (config.limits.minFreeDiskGb !in 0..10_000) throw ConfigException("limits.minFreeDiskGb must be from 0 to 10000")
+    if (config.retention.auditDays !in 1..3650) throw ConfigException("retention.auditDays must be from 1 to 3650")
     if (config.retention.consoleRotations !in 1..100) throw ConfigException("retention.consoleRotations must be from 1 to 100")
     if (config.database.url.let { !it.startsWith("jdbc:sqlite:") && !it.startsWith("jdbc:postgresql:") }) {
         throw ConfigException("database.url must start with jdbc:sqlite: or jdbc:postgresql:")

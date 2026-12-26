@@ -51,7 +51,7 @@ class SecurityTest {
 
     @Test
     fun `good passwords are not refused`() {
-        for (good in listOf("seven quiet ravens", "correct-horse-battery", "Tr7!kk0pq_zzL9", "dragon-boat-in-the-fog", "мой длинный пароль")) assertNull(passwordProblem(good, "Astrid"), good)
+        for (good in listOf("seven quiet ravens", "correct-horse-battery", "Tr7!kk0pq_zzL9", "dragon-boat-in-the-fog", "мой длинный пароль", "raven", "mjod42")) assertNull(passwordProblem(good, "Astrid"), good)
         for (bad in listOf("Password1234", "abcdefghijkl", "999999999999", "xx-ASTRID-longer", "catopanel2024")) assertTrue(passwordProblem(bad, "Astrid") != null, bad)
     }
 

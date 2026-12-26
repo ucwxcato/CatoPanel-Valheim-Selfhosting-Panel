@@ -93,6 +93,10 @@ a.btn { display: inline-grid; align-content: center; }
 .seg label:has(input:focus-visible) { outline: 2px solid var(--color-text); outline-offset: -3px; }
 .seg label:has(input:disabled) { color: var(--color-text-muted); }
 
+.activity li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 0 12px; padding: 9px 0; border-bottom: 1px solid var(--color-line); overflow-wrap: anywhere; }
+.activity li:last-child { border-bottom: 0; }
+.activity time { color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+
 /* Dark on light, because some scanners cannot read the reverse. */
 .qr { width: 200px; background: var(--color-text); color: var(--color-bg-base); border-radius: 5px; }
 .recovery { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 20px; background: var(--color-bg-console); border: 1px solid var(--color-line); border-radius: 4px; padding: 12px 16px; }

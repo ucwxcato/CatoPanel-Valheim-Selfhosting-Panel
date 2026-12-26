@@ -102,7 +102,7 @@ class Lifecycle(
     fun freeDiskBytes(): Long? = host.resources.host()?.diskFree
 
     suspend fun freePort(): Int {
-        val used = db.query { ServerPorts.selectAll().map { it[ServerPorts.port] }.toSet() }
+        val used = db.query { ServerPorts.selectAll().map { it[ServerPorts.port] }.toSet() } + withContext(Dispatchers.IO) { host.reservedPorts() }
         return withContext(Dispatchers.IO) {
             (2456..65000 step 2).first { port -> listOf(port, port + 1).none { it in used || host.portBusy(it) } }
         }
@@ -112,9 +112,9 @@ class Lifecycle(
     suspend fun create(actor: Actor, settings: ServerSettings, idempotencyKey: String?): String {
         db.query { operations.repeated(actor, idempotencyKey, OperationKind.INSTALL, null) }?.let { return it.serverId }
         val id = newServerId()
-        withContext(Dispatchers.IO) { requireDiskSpace() }
+        val reserved = withContext(Dispatchers.IO) { requireDiskSpace(); host.reservedPorts() }
         val operation = db.query {
-            val used = ServerPorts.selectAll().map { it[ServerPorts.port] }.toSet()
+            val used = ServerPorts.selectAll().map { it[ServerPorts.port] }.toSet() + reserved
             // The pack comes later, so check everything else as if it were there.
             val checked = LaunchCompiler.compile(settings, InstallFacts(id, host.serversRoot(), BepInExState.READY, used))
             if (checked is CompileResult.Invalid) {

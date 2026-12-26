@@ -38,6 +38,7 @@ export function Shell() {
         </div>
         <div className="rail-foot">
           {can(me, "users.view") && <NavLink to="/people" className="rail-link">People</NavLink>}
+          {can(me, "audit.view") && <NavLink to="/activity" className="rail-link">Activity</NavLink>}
           <NavLink to="/account" className="rail-link">Your account</NavLink>
         </div>
       </nav>

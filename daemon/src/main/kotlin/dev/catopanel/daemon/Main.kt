@@ -25,8 +25,14 @@ fun main(args: Array<String>) {
     }
     if (config.server.allowInsecureBind) log.warn("allowInsecureBind is on. Anyone who can reach {} can reach the panel without HTTPS", config.server.bind)
 
-    val database = PanelDatabase.open(config.database)
-    val services = Services(database, key, HostSystem.linux(config), sftpConfig = config.sftp.withHost(config.server))
+    val database = try {
+        PanelDatabase.open(config.database)
+    } catch (e: ConfigException) {
+        System.err.println(e.message)
+        exitProcess(EXIT_CONFIG)
+    }
+    log.info("CatoPanel {}", VERSION)
+    val services = Services(database, key, HostSystem.linux(config), sftpConfig = config.sftp.withHost(config.server), retention = config.retention)
     // The servers go on without the panel. Only its own work stops, and unfinished operations continue next time.
     Runtime.getRuntime().addShutdownHook(Thread { services.close(); database.close() })
     services.start()

@@ -1,0 +1,11 @@
+# CatoPanel behind Caddy. Put this in /etc/caddy/Caddyfile with your own name, then:
+#   sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
+# Caddy gets the certificate by itself. It passes live streams on at once, so nothing else is needed.
+panel.example.com {
+	# The largest upload is 2 GB: a world, or a big file.
+	request_body {
+		max_size 2GiB
+	}
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy 127.0.0.1:8420
+}
